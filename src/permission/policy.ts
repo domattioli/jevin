@@ -74,11 +74,12 @@ export class Policy {
     if (rule) return { action: rule.action, reason: `rule ${rule.tool} ${rule.pattern ?? "*"}`, source: "rule" };
 
     const { mode, workspace } = this.opts;
-    if (tool.readOnly) return { action: "allow", reason: "read-only tool", source: "mode" };
+    if (tool.readOnly) return { action: "allow", reason: tool.network ? "read-only network tool" : "read-only tool", source: "mode" };
     if (mode === "full") return { action: "allow", reason: "full mode", source: "mode" };
     if (mode === "read-only") return { action: "deny", reason: "read-only mode", source: "mode" };
 
     // workspace-write
+    if (tool.network) return { action: "ask", reason: "writes to an outside service", source: "mode" };
     if (name !== "bash") {
       return isInside(workspace, resolvePath(workspace, target))
         ? { action: "allow", reason: "file inside workspace", source: "mode" }

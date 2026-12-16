@@ -9,6 +9,8 @@ export interface Tool {
   spec: ToolSpec;
   /** True when the tool never changes files or runs commands. */
   readOnly: boolean;
+  /** True when the tool talks to an outside service. Writes to a service ask first in workspace-write mode. */
+  network?: boolean;
   /** The string the permission rules match against (a path or a command). */
   target(input: Record<string, unknown>): string;
   run(input: Record<string, unknown>, ctx: ToolContext): Promise<string>;

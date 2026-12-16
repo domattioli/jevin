@@ -10,6 +10,7 @@ import { findContextFiles, renderContext } from "../context/agentsmd.ts";
 import { SessionStore } from "../session/store.ts";
 import { Policy, type Mode } from "../permission/policy.ts";
 import { builtinTools, readOnlyTools } from "../tools/index.ts";
+import { serviceTools } from "../services/index.ts";
 import { makeProvider } from "../providers/index.ts";
 import { JevJudge } from "../judge/jev.ts";
 import { Budget } from "../judge/budget.ts";
@@ -24,6 +25,7 @@ Usage:
   jevin exec "<prompt>" [options] run one task and exit
   jevin judge "<command>"         ask Jev how risky a shell command is (one live call)
   jevin budget                    show live Jev spend
+  jevin services                  show which outside services are on
 
 Options:
   --provider anthropic|openai|mock   default anthropic
@@ -66,6 +68,10 @@ async function main() {
   const cfg = loadConfig(cwd, flags);
   const [cmd, ...rest] = positionals;
 
+  if (cmd === "services") {
+    for (const st of serviceTools().status) console.log(`${st.on ? "on " : "off"} ${st.name.padEnd(12)} ${st.on ? st.tools.join(", ") : `set ${st.envKey}`}`);
+    return;
+  }
   if (cmd === "budget") {
     const { budget } = judgeFor(cfg, cwd);
     return void console.log(JSON.stringify(budget.ledger, null, 2));
@@ -86,7 +92,7 @@ async function main() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const agent = new Agent({
     provider: makeProvider(cfg.provider, cfg.model),
-    tools: values.plan ? readOnlyTools : builtinTools,
+    tools: [...(values.plan ? readOnlyTools : builtinTools), ...serviceTools().tools.filter((t) => !values.plan || t.readOnly)],
     policy,
     session,
     system,

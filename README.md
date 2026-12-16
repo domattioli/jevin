@@ -18,6 +18,21 @@ Own coding-agent harness. Parts taken from the most popular open harnesses, with
 - Sessions as JSONL trees (fork from any message). `AGENTS.md` / `CLAUDE.md` context files.
 - Providers: Anthropic (`claude-opus-5-5`, adaptive thinking, server-side refusal fallbacks on), OpenAI-compatible, mock.
 
+## Outside services (optional)
+
+Each one turns on only when its key is set. Check with `node bin/jevin.js services`.
+
+| Service | Key | Tools | Notes |
+|---|---|---|---|
+| Keenable | `KEENABLE_API_KEY` | `web_search` | web search |
+| Firecrawl | `FIRECRAWL_API_KEY` | `web_fetch` | page to markdown |
+| Supermemory | `SUPERMEMORY_API_KEY` | `memory_search`, `memory_add` | API v5; namespace `SUPERMEMORY_NAMESPACE` (default `jevin`) |
+| AgentMail | `AGENTMAIL_API_KEY` | `mail_list`, `mail_read` | the agent's own inbox, read only; `AGENTMAIL_INBOX` or the first inbox |
+
+Reads from a service are allowed. `memory_add` asks first in `workspace-write` mode and is blocked in `read-only` mode. Keys go only in auth headers and are removed from error text. Email text is marked as data, not instructions.
+
+Live smoke test: Actions tab, **services-live**, Run workflow. It makes one or two small calls per service and reads mail only.
+
 ## Run
 
 Needs Node 22.6 or newer.

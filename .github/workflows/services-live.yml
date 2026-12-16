@@ -1,0 +1,27 @@
+# Live smoke test for outside services (Keenable, Firecrawl, Supermemory, AgentMail).
+# Runs only when started by hand. A service with no secret is skipped. Mail is read only.
+name: services-live
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: services-live
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Call each service once or twice
+        env:
+          KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          SUPERMEMORY_API_KEY: ${{ secrets.SUPERMEMORY_API_KEY }}
+          AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
+        run: npm run live:services
