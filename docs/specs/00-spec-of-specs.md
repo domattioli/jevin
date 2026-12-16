@@ -22,7 +22,7 @@ Rule 4: every run has a time limit and a spend limit. Total live Jev spend stays
 | 04 | [Jev gates + flip test](04-gates-flip-test.md) | Narrow yes/no questions, opposite framing in the same call | 3 | built out Dec 16: controls, flip gap |
 | 05 | [budget](05-budget.md) | Time and spend per run, plus the global $10 ledger | 3 | built out Dec 16: estimate, ledger total |
 | 06 | [plot](06-plot.md) | Passes per run over time, against a baseline | 4 | built out Dec 16: trend panels, unusable marks, baseline diff |
-| 07 | [adapter: RL quadmesh](07-adapter-rl-quadmesh.md) | ADMESH tri, Gmsh, paving, RL on one domain. Metrics TBD | 5 | skeleton |
+| 07 | [adapter: RL quadmesh](07-adapter-rl-quadmesh.md) | ADMESH tri, Gmsh, paving, RL on one domain. Metrics TBD | 5 | built out Dec 16: contract checker, fixture, diff gate control; metrics TBD |
 | 08 | [adapter: structured-gist](08-adapter-structured-gist.md) | pytest, smoke, linter, scorer, claim gates | 5 | built, offline run green |
 
 Order means: build a lower number first. Same number: build in any order.

@@ -392,3 +392,24 @@ test("plot: trend panels, unusable ring, changes since baseline", async () => {
     { id: "g", kind: "gate", was: "pass", now: "unusable" },
   ]);
 });
+
+test("rl-quadmesh adapter: contract checks pass on the fixture, fail with a mesher missing or a domain mismatch", async () => {
+  const cfg = path.join(import.meta.dirname, "..", "projects", "rl-quadmesh", "jevin.project.json");
+  const fixture = path.join(import.meta.dirname, "..", "projects", "rl-quadmesh", "fixtures", "good");
+  const work = tmpdir();
+  fs.cpSync(fixture, work, { recursive: true });
+  const run = async () => (await runExperiment(loadProject(cfg, { workdir: work }), { stateDir: path.join(work, ".s"), only: "checks" })).checks;
+  const ok = await run();
+  assert.deepEqual(ok.map((c) => [c.id, c.outcome]), [["results-exist", "pass"], ["same-domain", "pass"]]);
+  fs.writeFileSync(path.join(work, "results", "gmsh.json"), JSON.stringify({ domain: "other", metrics: {} }));
+  const diff = await run();
+  assert.equal(diff[0].outcome, "pass");
+  assert.equal(diff[1].outcome, "fail");
+  fs.rmSync(path.join(work, "results", "rl.json"));
+  const missing = await run();
+  assert.equal(missing[0].outcome, "fail");
+  assert.match(missing[0].reason + (missing[0].tail ?? "") + missing[0].stdout, /missing: rl/);
+  fs.writeFileSync(path.join(work, "results", "rl.json"), JSON.stringify({ domain: "fixture-square" }));
+  const bad = await run();
+  assert.match(bad[0].stdout, /rl: needs domain \(string\) and metrics \(object\)/);
+});

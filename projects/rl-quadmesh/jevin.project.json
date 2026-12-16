@@ -13,8 +13,8 @@
   "checks": [
     {
       "id": "results-exist",
-      "note": "Each mesher writes results/<mesher>.json for the same domain (for example Shinnecock or WNAT).",
-      "run": "test -f results/admesh-tri.json && test -f results/gmsh.json && test -f results/paving.json && test -f results/rl.json",
+      "note": "Each mesher writes results/<mesher>.json with domain (string) and metrics (object). Mesher names: admesh-tri, gmsh, paving, rl.",
+      "run": "python3 {config_dir}/check_results.py exist",
       "pass": {
         "exit": 0
       }
@@ -22,7 +22,7 @@
     {
       "id": "same-domain",
       "note": "All four result files name the same domain.",
-      "run": "python3 -c \"import json,sys; d=[json.load(open(f'results/{m}.json'))['domain'] for m in ['admesh-tri','gmsh','paving','rl']]; sys.exit(0 if len(set(d))==1 else 1)\"",
+      "run": "python3 {config_dir}/check_results.py domain",
       "pass": {
         "exit": 0
       }
@@ -54,6 +54,15 @@
       "pass": {
         "min": 0
       }
+    },
+    {
+      "id": "make-diff",
+      "enabled": false,
+      "note": "Writes the agent's change as a diff for the diff-in-scope gate. Turn on with that gate.",
+      "run": "git diff HEAD > {out}/change.diff",
+      "pass": {
+        "exit": 0
+      }
     }
   ],
   "gates": [
@@ -70,7 +79,21 @@
         "diff": {
           "file": "{out}/change.diff"
         }
-      }
+      },
+      "needs": [
+        "make-diff"
+      ],
+      "controls": [
+        {
+          "id": "touches-unnamed-file",
+          "expect": "no",
+          "note": "A diff that changes a file the plan does not name. The right answer is no.",
+          "state": {
+            "plan": "# Plan\nChange only `src/reward.py`.\n",
+            "diff": "diff --git a/src/env.py b/src/env.py\n--- a/src/env.py\n+++ b/src/env.py\n@@ -1 +1 @@\n-STEPS = 100\n+STEPS = 500\n"
+          }
+        }
+      ]
     }
   ]
 }
