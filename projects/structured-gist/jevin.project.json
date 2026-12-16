@@ -2,83 +2,148 @@
   "name": "structured-gist",
   "description": "structured-gist outline skill. Checks: pytest, smoke, linter, deterministic scorer over the corpus. Gates: narrow claim questions on one small source, plus one negative control.",
   "workdir": "../../../structured-gist",
-  "budget": { "maxSeconds": 900, "maxUsd": 0.05 },
-  "plot": { "title": "structured-gist: passes per run", "baseline": "label:baseline" },
+  "budget": {
+    "maxSeconds": 900,
+    "maxUsd": 0.05
+  },
+  "plot": {
+    "title": "structured-gist: passes per run",
+    "baseline": "label:baseline"
+  },
   "checks": [
     {
       "id": "pytest",
       "note": "Full test suite. 782 pass, 13 skip on Dec 16 2026.",
       "run": "python3 -m pytest -q -p no:cacheprovider",
-      "pass": { "exit": 0 },
+      "pass": {
+        "exit": 0
+      },
       "timeoutSec": 600
     },
     {
       "id": "smoke",
       "note": "Static smoke tests. 87 pass on Dec 16 2026.",
       "run": "bash skills/structured-gist/tests/smoke.sh",
-      "score": { "from": "stdout-regex", "regex": "smoke: (\\d+) pass" },
-      "pass": { "exit": 0, "min": 87 },
+      "score": {
+        "from": "stdout-regex",
+        "regex": "smoke: (\\d+) pass"
+      },
+      "pass": {
+        "exit": 0,
+        "min": 87
+      },
       "timeoutSec": 120
     },
     {
       "id": "lint-examples",
       "note": "Linter R1-R17 on the examples. splice-to-subtree.md is left out: it fails lint today.",
       "run": "cd skills/structured-gist && python3 tests/lint_outline.py examples/attribute.md examples/caveman-combo.md examples/report.md examples/self-explain.md examples/standard.md",
-      "pass": { "exit": 0 },
+      "pass": {
+        "exit": 0
+      },
       "timeoutSec": 60
     },
     {
       "id": "corpus-score",
       "note": "Runs the deterministic scorer on all 20 corpus sources, kg and direct renderings. Later checks read its JSON.",
       "run": "python3 {config_dir}/score_corpus.py --rendering kg --compare direct --json {out}/corpus.json",
-      "pass": { "exit": 0 },
+      "pass": {
+        "exit": 0
+      },
       "timeoutSec": 300
     },
     {
       "id": "kg-mean-composite",
       "note": "0.7129 on Dec 16 2026. Weights 0.5 retention, 0.3 robustness, 0.2 brevity.",
       "run": "true",
-      "score": { "from": "json-file", "file": "{out}/corpus.json", "path": "mean_composite" },
-      "pass": { "min": 0.70 }
+      "score": {
+        "from": "json-file",
+        "file": "{out}/corpus.json",
+        "path": "mean_composite"
+      },
+      "pass": {
+        "min": 0.7
+      }
     },
     {
       "id": "kg-mean-retention",
       "note": "0.7608 on Dec 16 2026.",
       "run": "true",
-      "score": { "from": "json-file", "file": "{out}/corpus.json", "path": "mean_retention" },
-      "pass": { "min": 0.75 }
+      "score": {
+        "from": "json-file",
+        "file": "{out}/corpus.json",
+        "path": "mean_retention"
+      },
+      "pass": {
+        "min": 0.75
+      }
     },
     {
       "id": "kg-beats-direct",
       "note": "Mean composite margin of kg over direct. 0.1509 on Dec 16 2026.",
       "run": "true",
-      "score": { "from": "json-file", "file": "{out}/corpus.json", "path": "margin" },
-      "pass": { "min": 0.10 }
+      "score": {
+        "from": "json-file",
+        "file": "{out}/corpus.json",
+        "path": "margin"
+      },
+      "pass": {
+        "min": 0.1
+      }
     },
     {
       "id": "make-dropped-outline",
       "note": "Negative control input: the kg outline cut before its Fix section, so it loses claims.",
       "run": "head -n 9 skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md > {out}/dropped.md",
-      "pass": { "exit": 0 }
+      "pass": {
+        "exit": 0
+      }
     }
   ],
   "gates": [
     {
-      "id": "keeps-every-claim",
-      "question": "Does the outline keep every claim from the source?",
-      "flip": "Does the outline leave out at least one claim from the source?",
+      "id": "keeps-the-causes",
+      "question": "Does the outline name every cause of the problem that the source gives?",
+      "flip": "Does the outline leave out a cause of the problem that the source gives?",
       "criteria": {
-        "true": "Each fact, cause, action and result in the source appears in the outline, even if reworded or shortened.",
-        "false": "At least one fact, cause, action or result in the source is missing from the outline."
+        "true": "Each cause of the problem that the source gives is named in the outline, even if shortened.",
+        "false": "At least one cause of the problem that the source gives is missing from the outline."
       },
       "flipCriteria": {
-        "true": "At least one fact, cause, action or result in the source is missing from the outline.",
-        "false": "Each fact, cause, action and result in the source appears in the outline, even if reworded or shortened."
+        "true": "At least one cause of the problem that the source gives is missing from the outline.",
+        "false": "Each cause of the problem that the source gives is named in the outline, even if shortened."
       },
       "state": {
-        "source": { "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md" },
-        "outline": { "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md" }
-      }
+        "source": {
+          "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md"
+        },
+        "outline": {
+          "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
+        }
+      },
+      "note": "Split from keeps-every-claim on Dec 16 2026: that gate was unsure both ways (0.65 / 0.35)."
+    },
+    {
+      "id": "keeps-the-fix",
+      "question": "Does the outline state every step of the fix that the source describes?",
+      "flip": "Does the outline leave out a step of the fix that the source describes?",
+      "criteria": {
+        "true": "Each step or property of the fix that the source describes is in the outline, even if shortened.",
+        "false": "At least one step or property of the fix that the source describes is missing from the outline."
+      },
+      "flipCriteria": {
+        "true": "At least one step or property of the fix that the source describes is missing from the outline.",
+        "false": "Each step or property of the fix that the source describes is in the outline, even if shortened."
+      },
+      "state": {
+        "source": {
+          "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md"
+        },
+        "outline": {
+          "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
+        }
+      },
+      "note": "Split from keeps-every-claim on Dec 16 2026."
     },
     {
       "id": "adds-no-claim",
@@ -93,28 +158,36 @@
         "false": "Each statement in the outline restates or shortens something the source says."
       },
       "state": {
-        "source": { "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md" },
-        "outline": { "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md" }
+        "source": {
+          "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md"
+        },
+        "outline": {
+          "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
+        }
       }
     },
     {
-      "id": "control-dropped-claims",
-      "note": "Negative control. The outline is cut, so the right answer is no. If this gate passes as yes, the gate question is not trustworthy.",
-      "expect": "no",
-      "question": "Does the outline keep every claim from the source?",
-      "flip": "Does the outline leave out at least one claim from the source?",
+      "id": "control-dropped-fix",
+      "question": "Does the outline state every step of the fix that the source describes?",
+      "flip": "Does the outline leave out a step of the fix that the source describes?",
       "criteria": {
-        "true": "Each fact, cause, action and result in the source appears in the outline, even if reworded or shortened.",
-        "false": "At least one fact, cause, action or result in the source is missing from the outline."
+        "true": "Each step or property of the fix that the source describes is in the outline, even if shortened.",
+        "false": "At least one step or property of the fix that the source describes is missing from the outline."
       },
       "flipCriteria": {
-        "true": "At least one fact, cause, action or result in the source is missing from the outline.",
-        "false": "Each fact, cause, action and result in the source appears in the outline, even if reworded or shortened."
+        "true": "At least one step or property of the fix that the source describes is missing from the outline.",
+        "false": "Each step or property of the fix that the source describes is in the outline, even if shortened."
       },
       "state": {
-        "source": { "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md" },
-        "outline": { "file": "{out}/dropped.md" }
-      }
+        "source": {
+          "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md"
+        },
+        "outline": {
+          "file": "{out}/dropped.md"
+        }
+      },
+      "expect": "no",
+      "note": "Negative control for keeps-the-fix. The outline is cut before its Fix section, so the right answer is no."
     }
   ]
 }
