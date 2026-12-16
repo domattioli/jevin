@@ -1,0 +1,55 @@
+# One translated question to Jev. Started by hand or by the jev-translator chat (workflow_dispatch),
+# so nobody else's pull request can spend the budget. Shares the spend ledger with jev-live.
+name: jev-ask
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: "TranslateSpec JSON (text, state, questions)"
+        required: true
+      budget_usd:
+        description: "Total spend cap in US dollars, across all runs"
+        default: "10"
+permissions:
+  contents: read
+concurrency:
+  group: jev-live
+  cancel-in-progress: false
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Restore spend ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+          restore-keys: jev-ledger-
+      - name: Ask Jev
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.JEV_API_KEY }}
+          JEVIN_BUDGET_USD: ${{ inputs.budget_usd }}
+          JEV_SPEC: ${{ inputs.spec }}
+        run: npm run ask:jev
+      - name: Save spend ledger
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jev-ask-${{ github.run_id }}
+          path: |
+            .jevin/ask-result.json
+            .jevin/budget.json
+          if-no-files-found: ignore

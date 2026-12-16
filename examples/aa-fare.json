@@ -1,0 +1,27 @@
+{
+  "text": "Will the AA fare DC to Miami on Sat Dec 26 drop below $410 before Dec 22?",
+  "state": {
+    "trip": "American Airlines, Washington DC to Miami, one way, departing Saturday December 26, 2026",
+    "fare_seen": "$410.30 on December 14, 2026",
+    "today": "December 16, 2026",
+    "deadline": "December 22, 2026",
+    "facts": "December 26 is the day after Christmas, a busy travel day. No fare history beyond the one price above is given."
+  },
+  "questions": {
+    "fare_drops_below_410": {
+      "type": "noul",
+      "instructions": "Will the lowest American Airlines fare for `trip` fall below $410 at some point before `deadline`?",
+      "criteria": {
+        "true": "The fare goes under $410 before December 22.",
+        "false": "The fare stays at $410 or higher until December 22."
+      },
+      "flip": {
+        "instructions": "Will the lowest American Airlines fare for `trip` stay at $410 or higher every day until `deadline`?",
+        "criteria": {
+          "true": "The fare never goes under $410 before December 22.",
+          "false": "The fare dips under $410 on some day before December 22."
+        }
+      }
+    }
+  }
+}
