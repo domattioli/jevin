@@ -10,7 +10,7 @@ import { fill } from "./load.ts";
 
 export const NOUL_YES = 0.7;
 export const NOUL_NO = 0.3;
-const DEFAULT_MAX_CHARS = 20_000;
+export const DEFAULT_MAX_CHARS = 20_000;
 
 export type Verdict = "yes" | "no" | "unsure";
 

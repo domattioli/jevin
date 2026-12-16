@@ -10,6 +10,7 @@ import { loadProject } from "../project/load.ts";
 import { runExperiment } from "../project/run.ts";
 import { pickBaseline, readRuns } from "../project/history.ts";
 import { toCsv, toSvg } from "../project/plot.ts";
+import { estimateProject, type Estimate } from "../project/estimate.ts";
 import type { CheckResult } from "../project/checks.ts";
 import type { GateResult } from "../project/gates.ts";
 
@@ -19,6 +20,7 @@ Usage:
   jevin project validate <config.json>
   jevin project run <config.json> [--label <name>] [--judge jev|none] [--workdir <dir>]
   jevin project gates <config.json>      gates only (flip test on each)
+  jevin project estimate <config.json>   Jev cost before a run (no calls)
   jevin project plot <config.json>       write plot.svg and history.csv
 
 Options:
@@ -47,6 +49,10 @@ function line(e: { kind: "check" | "gate"; result: CheckResult | GateResult }): 
   const g = r as GateResult;
   const probs = g.p !== null && g.pFlip !== null ? `p=${g.p.toFixed(2)} flip=${g.pFlip.toFixed(2)} ` : "";
   return `${mark.padEnd(8)} gate  ${g.id.padEnd(28)} ${probs} ${g.reason}`;
+}
+
+function estimateLine(e: Estimate): string {
+  return `estimate ${e.calls} Jev call(s), ~${e.tokens} tokens, ${e.upperBound ? "at most " : ""}$${e.usd.toFixed(6)} (run limit $${e.maxUsd})${e.fitsRun ? "" : " · OVER the run limit: later gates will be skipped"}`;
 }
 
 export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Promise<number> {
@@ -97,6 +103,13 @@ export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Pr
     return 0;
   }
 
+  if (cmd === "estimate") {
+    const e = estimateProject(p);
+    for (const g of e.gates) log(`gate  ${g.id.padEnd(28)} ${g.calls} call(s) ~${g.tokens} tokens ${g.upperBound ? "at most " : ""}$${g.usd.toFixed(6)}`);
+    log(estimateLine(e));
+    return 0;
+  }
+
   if (cmd !== "run" && cmd !== "gates") {
     log(`unknown command "${cmd}"\n\n${PROJECT_HELP}`);
     return 2;
@@ -111,12 +124,14 @@ export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Pr
     judge = new JevJudge({ budget: ledger, model: values.model ?? process.env.JEV_MODEL, logFile: path.join(stateDir, "judge.log.jsonl") });
   }
   log(`${p.config.name} · ${cmd} · workdir ${p.workdir} · judge ${judge ? "on" : "off"}`);
+  if (judge) log(estimateLine(estimateProject(p)));
   const res = await runExperiment(p, {
     ...(judge ? { judge } : {}),
     ...(values.label ? { label: values.label } : {}),
     stateDir,
     ...(cmd === "gates" ? { only: "gates" as const } : {}),
     onEvent: (e) => log(line(e)),
+    ...(ledger ? { ledgerUsd: () => ledger.ledger.spentUsd } : {}),
   });
   const r = res.record;
   log(`passes ${r.passes}/${r.total}${r.unusableGates ? ` · ${r.unusableGates} gate(s) failed the flip test` : ""} · run spend $${r.spentUsd.toFixed(6)} · ${r.seconds.toFixed(1)}s`);

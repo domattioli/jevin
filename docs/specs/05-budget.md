@@ -16,12 +16,26 @@ No run goes past its time or its spend. No set of runs goes past $10 total.
 
 Price: Jev input $0.042 per million tokens. Output is free. Unknown usage is charged at the estimate.
 
+## Estimate before a run (built out Dec 16)
+
+- `jevin project estimate <config.json>`: Jev cost of the enabled gates. No Jev call. No check runs.
+- Counts the main call plus one call per control.
+- Text that is not known before a run (check output, files a check makes under `{out}`) counts at its cut size (`maxChars`). The line then says "at most".
+- `run` and `gates` print the same estimate line first when the judge is on, and say if it is over the run limit.
+- Example, structured-gist: 4 calls, at most $0.000735 (run limit $0.05).
+
+## Ledger total in the record (built out Dec 16)
+
+- Each history record keeps `ledgerUsd`: the global ledger total after the run.
+- So history shows total spend over time, not only per-run spend.
+
 ## Interfaces
 
 ```ts
 new RunBudget({ maxSeconds, maxUsd }, now?)  // remainingMs, timeLeft, checkSpend, record
 new BudgetedJudge(innerJudge, runBudget)     // wraps any Judge
 new Budget(ledgerFile, capUsd)               // global ledger (existing)
+estimateProject(loadedProject): Estimate     // dry run, no calls
 ```
 
 ## Acceptance tests
@@ -29,3 +43,5 @@ new Budget(ledgerFile, capUsd)               // global ledger (existing)
 - Spend cap of 0 stops the call before it is made. (test: "budget: run spend cap")
 - Time limit with a fake clock. (test: "budget: time limit")
 - Config refuses `maxUsd` over 10. (spec 02 test)
+- Estimate counts control calls, marks unknown text as an upper bound, makes no call. (test: "budget: estimate counts main and control calls, makes no call")
+- Run record keeps the ledger total. (test: "budget: run record keeps the ledger total")

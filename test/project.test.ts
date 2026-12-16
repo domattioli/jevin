@@ -333,3 +333,31 @@ test("config: control state keys must exist on the gate", () => {
   assert.throws(() => validateProject(base({ gates: [gate({ controls: [{ id: "c", expect: "no", state: { nope: "x" } }] })] })), /not a state key of the gate/);
   assert.throws(() => validateProject(base({ gates: [gate({ controls: [{ id: "c", expect: "maybe", state: { text: "x" } }] })] })), /expect must be yes or no/);
 });
+
+test("budget: estimate counts main and control calls, makes no call", async () => {
+  const { dir, file } = writeProject(
+    base({
+      gates: [
+        gate({ id: "a", state: { text: "hello" } }),
+        gate({ id: "b", state: { text: { check: "ok" } }, controls: [{ id: "c", expect: "no", state: { text: "bad" } }] }),
+      ],
+    }),
+  );
+  const { estimateProject } = await import("../src/project/estimate.ts");
+  const e = estimateProject(loadProject(file));
+  assert.equal(e.calls, 3);
+  assert.equal(e.gates[0].upperBound, false);
+  assert.equal(e.gates[1].upperBound, true); // check output size is not known before a run
+  assert.ok(e.gates[1].tokens > 10_000); // cut size counted
+  assert.ok(e.usd > 0 && e.fitsRun);
+  const lines: string[] = [];
+  const code = await projectMain(["estimate", file], { cwd: dir, log: (s) => lines.push(s) });
+  assert.equal(code, 0);
+  assert.match(lines.join("\n"), /estimate 3 Jev call\(s\).*at most \$/);
+});
+
+test("budget: run record keeps the ledger total", async () => {
+  const { dir, file } = writeProject(base({ gates: [gate()] }));
+  const res = await runExperiment(loadProject(file), { stateDir: path.join(dir, "s"), judge: new FakeJudge({ question: 0.9, flip: 0.1 }), ledgerUsd: () => 1.25 });
+  assert.equal(res.record.ledgerUsd, 1.25);
+});

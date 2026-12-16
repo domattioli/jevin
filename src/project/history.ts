@@ -18,6 +18,8 @@ export interface RunRecord {
   /** Gates whose flip test failed. They count in total but never as a pass. */
   unusableGates: number;
   spentUsd: number;
+  /** Total spend in the global ledger after this run (all runs, all projects). */
+  ledgerUsd?: number;
   seconds: number;
 }
 

@@ -19,6 +19,8 @@ export interface RunOptions {
   only?: "checks" | "gates";
   now?: () => number;
   onEvent?: (e: { kind: "check" | "gate"; result: CheckResult | GateResult }) => void;
+  /** Total spend in the global ledger after the run, for the record. */
+  ledgerUsd?: () => number;
 }
 
 export interface RunOutput {
@@ -90,6 +92,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
     total: checks.length + gates.filter((g) => g.outcome !== "skipped" || g.reason !== "judge is off").length,
     unusableGates: gates.filter((g) => g.outcome === "unusable").length,
     spentUsd: budget.spentUsd,
+    ...(o.ledgerUsd ? { ledgerUsd: o.ledgerUsd() } : {}),
     seconds: (now() - budget.startedAt) / 1000,
   };
   fs.writeFileSync(path.join(out, "result.json"), JSON.stringify({ ...record, checks, gates }, null, 2));
