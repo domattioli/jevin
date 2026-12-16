@@ -46,6 +46,8 @@ export interface CostDiagnostics {
   capUsd: number;
   remainingUsd: number;
   callsLeftAtThisSize: number;
+  /** Wall time of the one Jev HTTP call (main + flip questions together), in ms. */
+  jevCallMs: number;
 }
 
 export interface ThreeColumns {
@@ -73,12 +75,14 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
   const request = buildRequest(spec);
   budget.check(Budget.estimateTokens(request));
   let result;
+  const t0 = performance.now();
   try {
     result = await client.systemOne(request);
   } catch (e) {
     // A failed call is an error, never an answer.
     throw new JudgeError(`Jev call failed: ${(e as Error).message}`);
   }
+  const jevCallMs = Math.round(performance.now() - t0);
   const tokens = result.usage.input_tokens;
   const charged = tokens ?? Budget.estimateTokens(request);
   budget.record(charged);
@@ -133,6 +137,7 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
     capUsd: l.capUsd,
     remainingUsd: remaining,
     callsLeftAtThisSize: callCost > 0 ? Math.floor(remaining / callCost) : 0,
+    jevCallMs,
   };
   return {
     costs,
@@ -176,6 +181,7 @@ export function renderMarkdown(c: ThreeColumns): string {
     `| flip test share | $${k.flipCostUsd.toFixed(6)} (${(k.flipShare * 100).toFixed(0)}%, estimate) |`,
     `| jevin total | $${k.spentUsdTotal.toFixed(6)} of $${k.capUsd} over ${k.ledgerCalls} calls |`,
     `| remaining | $${k.remainingUsd.toFixed(6)} (~${k.callsLeftAtThisSize} calls this size) |`,
+    `| Jev call latency | ${k.jevCallMs} ms (one call, main + flip together) |`,
   );
   return lines.join("\n");
 }
