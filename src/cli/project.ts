@@ -9,7 +9,7 @@ import { ConfigError } from "../project/schema.ts";
 import { loadProject } from "../project/load.ts";
 import { runExperiment } from "../project/run.ts";
 import { pickBaseline, readRuns } from "../project/history.ts";
-import { toCsv, toSvg } from "../project/plot.ts";
+import { diffFromBaseline, toCsv, toSvg, toTrendSvg } from "../project/plot.ts";
 import { estimateProject, type Estimate } from "../project/estimate.ts";
 import type { CheckResult } from "../project/checks.ts";
 import type { GateResult } from "../project/gates.ts";
@@ -21,7 +21,7 @@ Usage:
   jevin project run <config.json> [--label <name>] [--judge jev|none] [--workdir <dir>]
   jevin project gates <config.json>      gates only (flip test on each)
   jevin project estimate <config.json>   Jev cost before a run (no calls)
-  jevin project plot <config.json>       write plot.svg and history.csv
+  jevin project plot <config.json>       write plot.svg, trend.svg, history.csv; list changes since baseline
 
 Options:
   --workdir <dir>     override the config's workdir
@@ -99,7 +99,14 @@ export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Pr
     fs.mkdirSync(stateDir, { recursive: true });
     fs.writeFileSync(path.join(stateDir, "plot.svg"), toSvg(runs, base, p.config.plot.title ?? `${p.config.name}: passes per run`));
     fs.writeFileSync(path.join(stateDir, "history.csv"), toCsv(runs));
-    log(`${runs.length} runs. Wrote ${path.join(stateDir, "plot.svg")} and history.csv`);
+    fs.writeFileSync(path.join(stateDir, "trend.svg"), toTrendSvg(runs, `${p.config.name}: score per check, Jev p per gate`));
+    log(`${runs.length} runs. Wrote ${path.join(stateDir, "plot.svg")}, trend.svg and history.csv`);
+    const latest = runs.at(-1);
+    if (latest && base && latest !== base) {
+      const d = diffFromBaseline(latest, base);
+      log(d.length ? `changed since baseline (${base.label ?? base.runId}):` : `no outcome changed since baseline (${base.label ?? base.runId})`);
+      for (const x of d) log(`  ${x.kind} ${x.id}: ${x.was} -> ${x.now}`);
+    }
     return 0;
   }
 

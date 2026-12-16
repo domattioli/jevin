@@ -361,3 +361,34 @@ test("budget: run record keeps the ledger total", async () => {
   const res = await runExperiment(loadProject(file), { stateDir: path.join(dir, "s"), judge: new FakeJudge({ question: 0.9, flip: 0.1 }), ledgerUsd: () => 1.25 });
   assert.equal(res.record.ledgerUsd, 1.25);
 });
+
+test("plot: trend panels, unusable ring, changes since baseline", async () => {
+  const { diffFromBaseline, seriesOf, toTrendSvg } = await import("../src/project/plot.ts");
+  const mk = (i: number, score: number, gp: number, gout: string, unusable = 0): RunRecord => ({
+    runId: `r${i}`,
+    at: `2026-12-1${i}T10:00:00.000Z`,
+    project: "demo",
+    checks: [
+      { id: "s", outcome: score >= 0.7 ? "pass" : "fail", reason: "", score, exitCode: 0, ms: 1 },
+      { id: "e", outcome: "pass", reason: "", score: null, exitCode: 0, ms: 1 },
+    ],
+    gates: [{ id: "g", outcome: gout, reason: "", p: gp, pFlip: 1 - gp }],
+    passes: 1,
+    total: 3,
+    unusableGates: unusable,
+    spentUsd: 0,
+    seconds: 1,
+  });
+  const runs = [mk(1, 0.6, 0.9, "pass"), mk(2, 0.8, 0.5, "unusable", 1)];
+  const s = seriesOf(runs);
+  assert.deepEqual(s.find((x) => x.id === "s")?.values, [0.6, 0.8]);
+  assert.deepEqual(s.find((x) => x.id === "e")?.values, [1, 1]); // exit-only check shows as 1 = pass
+  const svg = toTrendSvg(runs, "t");
+  assert.match(svg, /check s/);
+  assert.match(svg, /gate g \(Jev p\)/);
+  assert.match(toSvg(runs, runs[0], "t"), /stroke="#dc2626"/);
+  assert.deepEqual(diffFromBaseline(runs[1], runs[0]), [
+    { id: "s", kind: "check", was: "fail", now: "pass" },
+    { id: "g", kind: "gate", was: "pass", now: "unusable" },
+  ]);
+});

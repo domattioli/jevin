@@ -92,6 +92,7 @@ jobs:
             .jevin/projects/${{ inputs.project }}/history.jsonl
             .jevin/projects/${{ inputs.project }}/history.csv
             .jevin/projects/${{ inputs.project }}/plot.svg
+            .jevin/projects/${{ inputs.project }}/trend.svg
             .jevin/projects/${{ inputs.project }}/judge.log.jsonl
             .jevin/projects/${{ inputs.project }}/runs/
             .jevin/budget.json
