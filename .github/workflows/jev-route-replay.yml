@@ -1,0 +1,64 @@
+# Retroactive Jev rung check (agents-inc tools/jev_route_replay.py) on old DomI specs.
+# Uses JEV_API_KEY where it lives. DomI is private: DOMI_READ_TOKEN is a fine-grained token with
+# read-only Contents on domattioli/DomI. Spec text is read at run time and never committed here.
+# The uploaded artifact holds run ids, models and Jev's probabilities only, no task text.
+name: jev-route-replay
+on:
+  push:
+    branches: [claude/determined-babbage-p5pb5m]
+    paths: [.github/workflows/jev-route-replay.yml]
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: "Space-separated DomI spec dirs under specs/"
+        default: "028-verbosity-lens"
+permissions:
+  contents: read
+concurrency:
+  group: jev-live
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SPECS: ${{ inputs.specs || '028-verbosity-lens' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: domattioli/agents-inc
+          ref: claude/determined-babbage-p5pb5m
+          path: agents-inc
+      - uses: actions/checkout@v4
+        with:
+          repository: domattioli/DomI
+          token: ${{ secrets.DOMI_READ_TOKEN }}
+          path: DomI
+          sparse-checkout: specs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build dispatch records from spec tasks
+        run: |
+          for s in $SPECS; do
+            python3 agents-inc/tools/spec_to_runs.py "DomI/specs/$s" --out runs
+          done
+      - name: Ask Jev
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.JEV_API_KEY }}
+        run: |
+          python3 agents-inc/tools/jev_route_replay.py --runs runs --out out/replay.jsonl
+          python3 - <<'PY'
+          import json
+          rows = [json.loads(l) for l in open("out/replay.jsonl")]
+          for r in rows:
+              r.pop("run_dir", None)
+          open("out/replay.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+          PY
+          python3 agents-inc/tools/jev_route_replay.py --rollup out/replay.jsonl | tee out/rollup.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jev-route-replay-${{ github.run_id }}
+          path: out/
+          if-no-files-found: ignore
