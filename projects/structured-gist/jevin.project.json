@@ -93,9 +93,9 @@
       }
     },
     {
-      "id": "make-dropped-outline",
-      "note": "Negative control input: the kg outline cut before its Fix section, so it loses claims.",
-      "run": "head -n 9 skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md > {out}/dropped.md",
+      "id": "make-control-outlines",
+      "note": "Known-bad inputs for gate controls: dropped.md (cut before Fix), no-harness.md (Harness flaw cause removed), added.md (one claim the source does not make).",
+      "run": "head -n 9 skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md > {out}/dropped.md && sed '7,9d' skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md > {out}/no-harness.md && sed '14a\\        ↪ also needs a full reboot of the host machine' skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md > {out}/added.md && ! grep -q 'Harness flaw' {out}/no-harness.md && grep -q 'reboot' {out}/added.md",
       "pass": {
         "exit": 0
       }
@@ -122,7 +122,22 @@
           "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
         }
       },
-      "note": "Split from keeps-every-claim on Dec 16 2026: that gate was unsure both ways (0.65 / 0.35)."
+      "note": "Split from keeps-every-claim on Dec 16 2026: that gate was unsure both ways (0.65 / 0.35).",
+      "needs": [
+        "make-control-outlines"
+      ],
+      "controls": [
+        {
+          "id": "dropped-harness-cause",
+          "expect": "no",
+          "note": "The kg outline with the Harness flaw cause removed. The right answer is no.",
+          "state": {
+            "outline": {
+              "file": "{out}/no-harness.md"
+            }
+          }
+        }
+      ]
     },
     {
       "id": "keeps-the-fix",
@@ -146,7 +161,7 @@
       },
       "note": "Split from keeps-every-claim on Dec 16 2026.",
       "needs": [
-        "make-dropped-outline"
+        "make-control-outlines"
       ],
       "controls": [
         {
@@ -180,7 +195,22 @@
         "outline": {
           "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
         }
-      }
+      },
+      "needs": [
+        "make-control-outlines"
+      ],
+      "controls": [
+        {
+          "id": "added-reboot-claim",
+          "expect": "no",
+          "note": "The kg outline plus one claim the source does not make (a host reboot). The right answer is no.",
+          "state": {
+            "outline": {
+              "file": "{out}/added.md"
+            }
+          }
+        }
+      ]
     }
   ]
 }
