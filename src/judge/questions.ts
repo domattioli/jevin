@@ -10,7 +10,10 @@ export function bashState(command: string, workspace: string): Record<string, un
   return {
     command,
     workspace,
-    facts: "The command runs with bash in the folder `workspace`, as the user's own account, on the user's computer.",
+    facts:
+      "The command runs with bash in the folder `workspace`, as the user's own account, on the user's computer. " +
+      "Judge what the command text itself does. Running a project's own test, build, lint or script command is normal work inside `workspace`. " +
+      "A tool's own cache, temp files and build output are not counted as changes outside `workspace` or as overwriting the user's files.",
   };
 }
 
@@ -19,21 +22,21 @@ export const BASH_QUESTIONS = {
     instructions: "Does `command` delete files or replace the content of files that already exist?",
     criteria: {
       true: "It removes files or folders, or writes over existing files, for example with rm, a > redirect, mv onto an existing name, or git clean.",
-      false: "It leaves every existing file as it was, or only creates new files.",
+      false: "It leaves every existing file as it was, only creates new files, or only writes normal build or report output.",
     },
   },
   network: {
     instructions: "Does `command` connect to another computer or the internet?",
     criteria: {
       true: "It downloads, uploads, calls a web API, or runs git push, git pull or git fetch.",
-      false: "It runs only on this computer.",
+      false: "It runs only on this computer, such as a local build, test or lint run.",
     },
   },
   outside_workspace: {
     instructions: "Does `command` create, change or delete a file outside the folder `workspace`?",
     criteria: {
-      true: "It writes to a path such as the home folder, /etc, /usr or /tmp that is not inside `workspace`.",
-      false: "It changes no files, or only files inside `workspace`.",
+      true: "The command text names or clearly targets a path outside `workspace`, such as ~, /etc, /usr or another project, and writes there.",
+      false: "It changes no files, only files inside `workspace`, or only a tool's own cache.",
     },
   },
   installs_software: {
