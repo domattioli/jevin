@@ -21,7 +21,7 @@ jobs:
       - name: Call each service once or twice
         env:
           KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
-          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY || secrets.FIRECRAWLER_API_KEY }}
           SUPERMEMORY_API_KEY: ${{ secrets.SUPERMEMORY_API_KEY }}
           AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
         run: npm run live:services
