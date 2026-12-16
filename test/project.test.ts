@@ -262,3 +262,29 @@ test("core: gates mode runs only the checks that gates need, and records provena
 test("config: needs must name a real check", () => {
   assert.throws(() => validateProject(base({ gates: [gate({ needs: ["nope"] })] })), /needs names unknown check/);
 });
+
+test("config: unknown keys are refused as likely typos", () => {
+  try {
+    validateProject(base({ checks: [{ id: "a", run: "x", pass: { exit: 0 }, timeout: 5 }], budget: { maxSeconds: 1, maxUsd: 0, cap: 1 }, extra: 1 }));
+    assert.fail("should throw");
+  } catch (e) {
+    assert.ok(e instanceof ConfigError);
+    const all = e.problems.join("\n");
+    assert.match(all, /checks\[0\]\.timeout is not a known key/);
+    assert.match(all, /budget\.cap is not a known key/);
+    assert.match(all, /^extra is not a known key/m);
+  }
+  assert.doesNotThrow(() => validateProject({ $schema: "../project.schema.json", ...base() }));
+});
+
+test("config: the JSON Schema accepts the shipped configs' keys", () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "projects", "project.schema.json"), "utf8"));
+  const gateKeys = Object.keys(schema.$defs.gate.properties).sort();
+  const checkKeys = Object.keys(schema.$defs.check.properties).sort();
+  for (const p of ["structured-gist", "rl-quadmesh"]) {
+    const raw = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "projects", p, "jevin.project.json"), "utf8"));
+    for (const k of Object.keys(raw)) assert.ok(k in schema.properties, `${p}: top key ${k}`);
+    for (const c of raw.checks) for (const k of Object.keys(c)) assert.ok(checkKeys.includes(k), `${p}: check key ${k}`);
+    for (const g of raw.gates) for (const k of Object.keys(g)) assert.ok(gateKeys.includes(k), `${p}: gate key ${k}`);
+  }
+});

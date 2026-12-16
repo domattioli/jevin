@@ -31,6 +31,13 @@ Gate state values: a plain string, `{ "file": "path" }`, or `{ "check": "id", "s
 - Broad questions are refused: "will this work", "is this good/correct/right", "should we ship".
 - A gate state that names a check must name a real check.
 - `budget.maxUsd` is at most 10.
+- Unknown keys are refused at every level. They are almost always typos (`timeout` for `timeoutSec`).
+- A gate's `needs` must name real checks.
+
+## Editor help
+
+`projects/project.schema.json` is a JSON Schema. Put `"$schema": "../project.schema.json"` at the top of a config for completion and inline errors in editors.
+The schema is help only. jevin's validator is the source of truth: it checks rules a schema cannot, such as broad questions and check references.
 
 ## Acceptance tests
 
@@ -38,3 +45,5 @@ Gate state values: a plain string, `{ "file": "path" }`, or `{ "check": "id", "s
 - A config with ten faults lists all ten. (test: "config: every problem is listed at once")
 - workdir resolves from the config folder; the flag wins. (test: "config: workdir resolves")
 - Both shipped configs validate. (test: "shipped project configs validate")
+- Unknown keys are refused; `$schema` is allowed. (test: "config: unknown keys are refused")
+- The JSON Schema knows every key the shipped configs use. (test: "config: the JSON Schema accepts")

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/domattioli/jevin/projects/project.schema.json",
+  "title": "jevin project config",
+  "description": "Editor help only. jevin's own validator (src/project/schema.ts) is the source of truth and checks more rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "workdir", "checks", "budget"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "description": { "type": "string" },
+    "workdir": { "type": "string", "minLength": 1 },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxSeconds", "maxUsd"],
+      "properties": {
+        "maxSeconds": { "type": "number", "exclusiveMinimum": 0 },
+        "maxUsd": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline": { "type": "string", "pattern": "^(first|label:.+)$" },
+        "title": { "type": "string" }
+      }
+    },
+    "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
+    "gates": { "type": "array", "items": { "$ref": "#/$defs/gate" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "criteria": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "true": { "type": "string" }, "false": { "type": "string" } }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "pass"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "run": { "type": "string", "minLength": 1 },
+        "pass": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": { "exit": { "type": "number" }, "min": { "type": "number" }, "max": { "type": "number" } }
+        },
+        "score": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["from"], "properties": { "from": { "const": "exit" } } },
+            { "type": "object", "additionalProperties": false, "required": ["from", "file", "path"], "properties": { "from": { "const": "json-file" }, "file": { "type": "string" }, "path": { "type": "string" } } },
+            { "type": "object", "additionalProperties": false, "required": ["from", "path"], "properties": { "from": { "const": "stdout-json" }, "path": { "type": "string" } } },
+            { "type": "object", "additionalProperties": false, "required": ["from", "regex"], "properties": { "from": { "const": "stdout-regex" }, "regex": { "type": "string" } } }
+          ]
+        },
+        "timeoutSec": { "type": "number", "exclusiveMinimum": 0 },
+        "enabled": { "type": "boolean" },
+        "note": { "type": "string" }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "flip", "state"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "question": { "type": "string", "pattern": "\\?\\s*$" },
+        "flip": { "type": "string", "pattern": "\\?\\s*$" },
+        "expect": { "enum": ["yes", "no"] },
+        "criteria": { "$ref": "#/$defs/criteria" },
+        "flipCriteria": { "$ref": "#/$defs/criteria" },
+        "state": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object", "additionalProperties": false, "required": ["file"], "properties": { "file": { "type": "string" } } },
+              { "type": "object", "additionalProperties": false, "required": ["check"], "properties": { "check": { "type": "string" }, "stream": { "enum": ["stdout", "stderr"] } } }
+            ]
+          }
+        },
+        "needs": { "type": "array", "items": { "type": "string" } },
+        "maxChars": { "type": "number", "exclusiveMinimum": 0 },
+        "enabled": { "type": "boolean" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

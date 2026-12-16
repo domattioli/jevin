@@ -87,6 +87,17 @@ export class ConfigError extends Error {
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const BROAD = /\b(will (this|it) work|is (this|it) (good|correct|right)|should (we|i) ship)\b/i;
 
+const TOP_KEYS = ["$schema", "name", "description", "workdir", "checks", "gates", "budget", "plot"];
+const CHECK_KEYS = ["id", "run", "pass", "score", "timeoutSec", "enabled", "note"];
+const GATE_KEYS = ["id", "question", "flip", "expect", "criteria", "flipCriteria", "state", "needs", "maxChars", "enabled", "note"];
+const BUDGET_KEYS = ["maxSeconds", "maxUsd"];
+const PLOT_KEYS = ["baseline", "title"];
+
+/** Unknown keys are almost always typos ("timeout" for "timeoutSec"). Refuse them. */
+function unknownKeys(obj: Record<string, unknown>, allowed: string[], where: string, out: string[]): void {
+  for (const k of Object.keys(obj)) if (!allowed.includes(k)) out.push(`${where}${where ? "." : ""}${k} is not a known key (known: ${allowed.join(", ")})`);
+}
+
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -145,6 +156,7 @@ function checkState(st: unknown, where: string, checkIds: Set<string>, out: stri
 export function validateProject(raw: unknown): ProjectConfig {
   const out: string[] = [];
   if (!isObj(raw)) throw new ConfigError(["config must be a JSON object"]);
+  unknownKeys(raw, TOP_KEYS, "", out);
   if (typeof raw.name !== "string" || !ID.test(raw.name)) out.push("name must be lower-case letters, digits, . _ or -");
   if (typeof raw.workdir !== "string" || !raw.workdir) out.push("workdir is required");
   const checks = Array.isArray(raw.checks) ? raw.checks : (out.push("checks must be a list"), []);
@@ -154,6 +166,7 @@ export function validateProject(raw: unknown): ProjectConfig {
   checks.forEach((c: unknown, i: number) => {
     const where = `checks[${i}]`;
     if (!isObj(c)) return void out.push(`${where} must be an object`);
+    unknownKeys(c, CHECK_KEYS, where, out);
     if (typeof c.id !== "string" || !ID.test(c.id)) out.push(`${where}.id must be lower-case letters, digits, . _ or -`);
     else if (ids.has(c.id)) out.push(`${where}.id "${c.id}" is used twice`);
     else (ids.add(c.id), checkIds.add(c.id));
@@ -167,6 +180,7 @@ export function validateProject(raw: unknown): ProjectConfig {
   gates.forEach((g: unknown, i: number) => {
     const where = `gates[${i}]`;
     if (!isObj(g)) return void out.push(`${where} must be an object`);
+    unknownKeys(g, GATE_KEYS, where, out);
     if (typeof g.id !== "string" || !ID.test(g.id)) out.push(`${where}.id must be lower-case letters, digits, . _ or -`);
     else if (ids.has(g.id)) out.push(`${where}.id "${g.id}" is used twice`);
     else ids.add(g.id);
@@ -185,14 +199,18 @@ export function validateProject(raw: unknown): ProjectConfig {
   const b = raw.budget;
   if (!isObj(b)) out.push("budget must be an object with maxSeconds and maxUsd");
   else {
+    unknownKeys(b, BUDGET_KEYS, "budget", out);
     if (typeof b.maxSeconds !== "number" || b.maxSeconds <= 0) out.push("budget.maxSeconds must be a positive number");
     if (typeof b.maxUsd !== "number" || b.maxUsd < 0) out.push("budget.maxUsd must be zero or more");
     else if (b.maxUsd > 10) out.push("budget.maxUsd must not pass the $10 total cap");
   }
   const plot = raw.plot === undefined ? {} : raw.plot;
   if (!isObj(plot)) out.push("plot must be an object");
-  else if (plot.baseline !== undefined && (typeof plot.baseline !== "string" || !/^(first|label:.+)$/.test(plot.baseline)))
-    out.push('plot.baseline must be "first" or "label:<name>"');
+  else {
+    unknownKeys(plot, PLOT_KEYS, "plot", out);
+    if (plot.baseline !== undefined && (typeof plot.baseline !== "string" || !/^(first|label:.+)$/.test(plot.baseline)))
+      out.push('plot.baseline must be "first" or "label:<name>"');
+  }
   if (out.length) throw new ConfigError(out);
   return {
     ...(raw as unknown as ProjectConfig),

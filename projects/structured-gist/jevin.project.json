@@ -1,4 +1,5 @@
 {
+  "$schema": "../project.schema.json",
   "name": "structured-gist",
   "description": "structured-gist outline skill. Checks: pytest, smoke, linter, deterministic scorer over the corpus. Gates: narrow claim questions on one small source, plus one negative control.",
   "workdir": "../../../structured-gist",
