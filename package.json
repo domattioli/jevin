@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit",
     "eval:judge": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-judge.ts",
     "live:services": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/live-services.ts",
-    "ask:jev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ask-jev.ts"
+    "ask:jev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ask-jev.ts",
+    "ask:local": "bash scripts/ask-local.sh",
+    "ledger:sync": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ledger-sync.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

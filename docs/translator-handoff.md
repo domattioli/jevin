@@ -13,23 +13,58 @@ Code:
 - `src/translate/spec.ts`: spec types, validation, request build.
 - `src/translate/run.ts`: one call, answers, flip check, cost and latency block, markdown render.
 - `scripts/ask-jev.ts`: CLI entry (`npm run ask:jev`).
-- `.github/workflows/jev-ask.yml`: the only place live calls run.
+- `scripts/ask-local.sh`: runs `ask-jev.ts` on this Mac with the key from your env file (`npm run ask:local`).
+- `scripts/ledger-sync.ts` and `src/translate/ledger.ts`: fold the Actions spend into the local ledger (`npm run ledger:sync`).
+- `.github/workflows/jev-ask.yml`: the backup path. Live calls run here or locally.
+- `examples/smoke.json`: one tiny question for a first local run.
 - `examples/aa-fare.json`: a sample spec.
-- `test/translate.test.ts`: tests with a fake client. No live calls.
+- `test/translate.test.ts`, `test/ledger.test.ts`: tests with a fake client and stubs. No live calls.
 
 ## How to run
 
-Live calls run only in GitHub Actions, because `JEV_API_KEY` is an Actions secret. Never put the key anywhere else.
+Two paths. Both spend from one $10 cap.
+
+### Local (main path)
+
+Setup, once:
+
+1. Put `JEV_API_KEY` in an env file that git ignores. Default: `$HOME/Projects/.env`. Set `JEVIN_ENV_FILE` to use another file. If the file sits in a git repo, the script refuses when git tracks it or does not ignore it.
+2. Sign in to `gh` (the sync reads Actions logs).
+3. Run `npm run ledger:sync`. It needs at least one successful `jev-ask` run in Actions.
+
+Each run:
+
+```
+npm run ask:local -- examples/smoke.json
+```
+
+- The script checks the spec, the cap and the ledger first. Then it reads the key with `$HOME/.claude/skills/use-env-secret/scripts/extract_env_var.sh` (override with `JEVIN_SECRET_HELPER`) and starts `scripts/ask-jev.ts`. The key goes to that one child as an environment variable. It is never in argv, never in a file and never printed.
+- `JEVIN_BUDGET_USD` sets the cap for the run. Default 10. Values over 10 or not a number are refused.
+- The script refuses to run when `.jevin/budget.json` is missing, is not valid JSON, or was never synced.
+- The result prints to the terminal and goes to `.jevin/ask-result.json`.
+
+### Shared cap
+
+- The local ledger is `.jevin/budget.json` (gitignored, same format as the Actions ledger). It has one extra field, `actions`: the last synced Actions total (`spentUsd`, `calls`, `runId`).
+- `spentUsd` and `calls` in that file hold the combined total (Actions + local). The $10 check works on the combined total.
+- `npm run ledger:sync` reads the newest successful `jev-ask` run log, takes its ledger total, and adds only what is new since the last sync. Syncing the same run twice changes nothing. A lower Actions total than last time is an error.
+- Sync warns if the newest `jev-ledger-` cache belongs to a different run. Then another workflow spent after the run it read, and the synced total may be low.
+- Run `ledger:sync` before a local run if Actions spent since the last sync. After any Actions run, sync again.
+- `jevin judge` run in other folders keeps its own ledger there. This cap does not see it.
+
+### Actions (backup path)
+
+Live calls also run in GitHub Actions, where `JEV_API_KEY` is an Actions secret. Use `budget_usd` from the last `ledger:sync` output. It is the cap minus local-only spend, so both sides stay under the cap.
 
 ```
 gh api -X POST repos/domattioli/jevin/actions/workflows/jev-ask.yml/dispatches \
-  -f ref=main -f "inputs[spec]=$(jq -c . my-spec.json)" -f "inputs[budget_usd]=10"
+  -f ref=main -f "inputs[spec]=$(jq -c . my-spec.json)" -f "inputs[budget_usd]=<budget_usd from ledger:sync>"
 ```
 
 - `spec`: the spec JSON, on one line.
-- `budget_usd`: the cap for the shared ledger (default 10).
+- `budget_usd`: the cap for the Actions ledger. Default 10 only if you have no local spend.
 - The workflow runs one call at a time (concurrency group `jev-live`). Dispatch runs one after another. A new dispatch can cancel a pending one.
-- The ledger (`.jevin/budget.json`) is kept in the Actions cache with the key prefix `jev-ledger-`.
+- The Actions ledger is kept in the Actions cache with the key prefix `jev-ledger-`.
 - The result goes to the job summary, the log (after `JSON:`) and the artifact `jev-ask-<run_id>`.
 
 ## Spec shape
@@ -90,24 +125,23 @@ All flips agree. Repeats and noise stay within 0.04 of base. Only removing real 
 
 - Jev call: 121 to 272 ms (`jevCallMs`, one call with main + flip together).
 - Dispatch to result in Actions: 18 to 62 s, 25 s on average. Almost all of it is runner start and `npm ci`.
-- To get answers in less than 1 s, run outside Actions. That needs the key in a safe place, which we do not have yet.
+- Local run of `examples/smoke.json` (one run, 2026-12-16): 176 ms for the Jev call, 0.84 s from command to result.
 
 ### Spend
 
-About $0.0023 of the $10 cap, over 65 ledger calls (the ledger is shared across jevin work). One call costs about $0.00002 to $0.00005.
+About $0.0027 of the $10 cap, over 84 ledger calls (the ledger is shared across jevin work). One call costs about $0.00002 to $0.00005.
 
 ## Known gaps
 
 - AA fares came from Google Flights for DCA only. The search for all DC airports failed, so there is no data for IAD or BWI.
 - Google Flights prices and aa.com prices do not match ($410.30 on aa.com on Dec 14 vs about $402 to $431 on Google).
 - Fare facts are copied by hand into `state`. There is no fetcher.
-- The key is only in Actions. No local or low-latency path.
+- The shared cap is only as current as the last `ledger:sync`. Spend from other workflows after the synced run is not seen.
 - Specs for runs A, B and the padding tests were scratch files. They are not in the repo.
 - The flip share in the cost block is an estimate from JSON length.
 
 ## Next ideas
 
-- A runner outside Actions (for example a small server that holds the key) to get latency under 1 s.
 - Save the padding-test specs as fixtures and make the test one command.
 - A daily fare fetcher that writes `state`, then asks Jev on a schedule.
 - Check calibration: log predictions, then score them when the outcome is known (for example the Dec 22 fare).

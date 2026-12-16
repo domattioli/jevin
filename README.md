@@ -99,4 +99,5 @@ A plain question becomes a `TranslateSpec` (`src/translate/spec.ts`): the person
 
 - `src/translate/run.ts` runs one spec through `Budget`, returns three columns (words, Jev input, Jev output with cost) and renders a Markdown table.
 - `npm run ask:jev` with `JEV_SPEC` (or `JEV_SPEC_FILE`) and `TYPESAFE_API_KEY` makes one live call.
-- `.github/workflows/jev-ask.yml` does the same from the Actions tab (input `spec`), sharing the spend ledger with `jev-live`. GitHub can start it only once the file is on the default branch.
+- `npm run ask:local -- spec.json` makes the same call from this Mac. The key stays in your ignored env file. One shared $10 cap covers local and Actions spend (`npm run ledger:sync` first). Setup is in `docs/translator-handoff.md`.
+- `.github/workflows/jev-ask.yml` (backup path) does the same from the Actions tab (input `spec`), sharing the spend ledger with `jev-live`. GitHub can start it only once the file is on the default branch.
