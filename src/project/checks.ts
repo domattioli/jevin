@@ -12,12 +12,29 @@ export interface CheckResult {
   exitCode: number | null;
   score: number | null;
   ms: number;
+  /** End of the output when the check failed. Stored in history. */
+  tail?: string;
   /** Full stdout and stderr, for gates that read a check's output. Not stored in history. */
   stdout: string;
   stderr: string;
 }
 
 const MAX_CAPTURE = 2_000_000;
+const TAIL = 1500;
+const SECRET = /(API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i;
+
+/** Child env: the parent's env minus anything that looks like a secret, plus the check's own env. */
+export function childEnv(parent: NodeJS.ProcessEnv, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(parent)) if (!SECRET.test(k)) env[k] = v;
+  return { ...env, ...extra };
+}
+
+/** Last part of the output, for the history record when a check fails. */
+export function tail(stdout: string, stderr: string): string {
+  const both = [stdout.trimEnd(), stderr.trimEnd()].filter(Boolean).join("\n--- stderr ---\n");
+  return both.length <= TAIL ? both : `[...] ${both.slice(-TAIL)}`;
+}
 
 export interface RunOpts {
   cwd: string;
@@ -109,11 +126,15 @@ export function decide(rule: PassRule, code: number | null, score: number | null
 export async function runCheck(spec: CheckSpec, opts: RunOpts): Promise<CheckResult> {
   const t0 = Date.now();
   const limit = Math.min(opts.timeoutMs, (spec.timeoutSec ?? Infinity) * 1000);
-  const r = await runCommand(fill(spec.run, opts.vars), { cwd: opts.cwd, timeoutMs: limit, env: opts.env });
+  const cwd = spec.cwd ? path.resolve(opts.cwd, fill(spec.cwd, opts.vars)) : opts.cwd;
+  const env = childEnv(opts.env ?? process.env, Object.fromEntries(Object.entries(spec.env ?? {}).map(([k, v]) => [k, fill(v, opts.vars)])));
+  const r = await runCommand(fill(spec.run, opts.vars), { cwd, timeoutMs: limit, env });
   const ms = Date.now() - t0;
   const base = { id: spec.id, exitCode: r.code, ms, stdout: r.stdout, stderr: r.stderr };
-  if (r.timedOut) return { ...base, outcome: "fail", reason: `timeout after ${Math.round(limit / 1000)}s`, score: null };
-  const { score, why } = extractScore(spec.score, r, opts.cwd, opts.vars);
+  if (r.timedOut) return { ...base, outcome: "fail", reason: `timeout after ${Math.round(limit / 1000)}s`, score: null, tail: tail(r.stdout, r.stderr) };
+  const { score, why } = extractScore(spec.score, r, cwd, opts.vars);
   const d = decide(spec.pass, r.code, score);
-  return { ...base, outcome: d.pass ? "pass" : "fail", reason: !d.pass && why ? `${d.reason} (${why})` : d.reason, score };
+  let reason = !d.pass && why ? `${d.reason} (${why})` : d.reason;
+  if (r.code === 127) reason += " (command not found)";
+  return { ...base, outcome: d.pass ? "pass" : "fail", reason, score, ...(d.pass ? {} : { tail: tail(r.stdout, r.stderr) }) };
 }

@@ -288,3 +288,20 @@ test("config: the JSON Schema accepts the shipped configs' keys", () => {
     for (const g of raw.gates) for (const k of Object.keys(g)) assert.ok(gateKeys.includes(k), `${p}: gate key ${k}`);
   }
 });
+
+test("checks: secrets are not passed to project commands; cwd, env, tail and 127", async () => {
+  const dir = tmpdir();
+  fs.mkdirSync(path.join(dir, "sub"));
+  const env = { PATH: process.env.PATH, TYPESAFE_API_KEY: "sk-secret", GH_TOKEN: "t", KEEP: "yes" };
+  const r = await runCheck(
+    { id: "e", run: 'echo "$TYPESAFE_API_KEY|$GH_TOKEN|$KEEP|$MINE|$(basename "$PWD")"; exit 1', cwd: "sub", env: { MINE: "{out}" }, pass: { exit: 0 } },
+    { cwd: dir, vars: { out: "o" }, timeoutMs: 10_000, env },
+  );
+  assert.equal(r.stdout.trim(), "||yes|o|sub");
+  assert.equal(r.outcome, "fail");
+  assert.match(r.tail ?? "", /\|\|yes\|o\|sub/);
+  const nf = await runCheck({ id: "nf", run: "no-such-command-xyz", pass: { exit: 0 } }, { cwd: dir, vars: {}, timeoutMs: 10_000 });
+  assert.match(nf.reason, /command not found/);
+  const ok = await runCheck({ id: "ok", run: "true", pass: { exit: 0 } }, { cwd: dir, vars: {}, timeoutMs: 10_000 });
+  assert.equal(ok.tail, undefined);
+});

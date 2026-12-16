@@ -83,7 +83,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
     project: p.config.name,
     provenance: provenance(p.configFile, p.workdir),
     ...(o.label ? { label: o.label } : {}),
-    checks: checks.map(({ id, outcome, reason, score, exitCode, ms }) => ({ id, outcome, reason, score, exitCode, ms })),
+    checks: checks.map(({ id, outcome, reason, score, exitCode, ms, tail }) => ({ id, outcome, reason, score, exitCode, ms, ...(tail ? { tail } : {}) })),
     gates: gates.map(({ id, outcome, reason, p: pr, pFlip }) => ({ id, outcome, reason, p: pr, pFlip })),
     passes: [...checks, ...gates].filter((r) => r.outcome === "pass").length,
     total: checks.length + gates.filter((g) => g.outcome !== "skipped" || g.reason !== "judge is off").length,

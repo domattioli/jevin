@@ -18,7 +18,7 @@ Rule 4: every run has a time limit and a spend limit. Total live Jev spend stays
 |---|------|----------------|-------------|-------|
 | 01 | [core](01-core.md) | Run loop: checks, then gates, then one history record | 1 | built out Dec 16: provenance, gate needs |
 | 02 | [config schema](02-config-schema.md) | One JSON file per project, validated with every problem listed | 1 | built out Dec 16: typo guard, JSON Schema |
-| 03 | [checks runner](03-checks-runner.md) | Run commands, read a score, decide pass or fail in code | 2 | built |
+| 03 | [checks runner](03-checks-runner.md) | Run commands, read a score, decide pass or fail in code | 2 | built out Dec 16: secret-free env, cwd/env, failure tail |
 | 04 | [Jev gates + flip test](04-gates-flip-test.md) | Narrow yes/no questions, opposite framing in the same call | 3 | built |
 | 05 | [budget](05-budget.md) | Time and spend per run, plus the global $10 ledger | 3 | built |
 | 06 | [plot](06-plot.md) | Passes per run over time, against a baseline | 4 | built |

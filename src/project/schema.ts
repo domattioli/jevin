@@ -21,6 +21,10 @@ export interface CheckSpec {
   pass: PassRule;
   score?: ScoreSpec;
   timeoutSec?: number;
+  /** Subfolder of workdir to run in. */
+  cwd?: string;
+  /** Extra environment variables. Secrets in jevin's own env (API keys, tokens) are never passed on. */
+  env?: Record<string, string>;
   enabled?: boolean;
   note?: string;
 }
@@ -88,7 +92,7 @@ const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const BROAD = /\b(will (this|it) work|is (this|it) (good|correct|right)|should (we|i) ship)\b/i;
 
 const TOP_KEYS = ["$schema", "name", "description", "workdir", "checks", "gates", "budget", "plot"];
-const CHECK_KEYS = ["id", "run", "pass", "score", "timeoutSec", "enabled", "note"];
+const CHECK_KEYS = ["id", "run", "pass", "score", "timeoutSec", "cwd", "env", "enabled", "note"];
 const GATE_KEYS = ["id", "question", "flip", "expect", "criteria", "flipCriteria", "state", "needs", "maxChars", "enabled", "note"];
 const BUDGET_KEYS = ["maxSeconds", "maxUsd"];
 const PLOT_KEYS = ["baseline", "title"];
@@ -176,6 +180,8 @@ export function validateProject(raw: unknown): ProjectConfig {
     if (isObj(c.pass) && (c.pass.min !== undefined || c.pass.max !== undefined) && (c.score === undefined || (isObj(c.score) && c.score.from === "exit")))
       out.push(`${where}.pass has min/max but no score source`);
     if (c.timeoutSec !== undefined && (typeof c.timeoutSec !== "number" || c.timeoutSec <= 0)) out.push(`${where}.timeoutSec must be a positive number`);
+    if (c.cwd !== undefined && (typeof c.cwd !== "string" || !c.cwd)) out.push(`${where}.cwd must be a folder path`);
+    if (c.env !== undefined && (!isObj(c.env) || Object.values(c.env).some((v) => typeof v !== "string"))) out.push(`${where}.env must map names to strings`);
   });
   gates.forEach((g: unknown, i: number) => {
     const where = `gates[${i}]`;

@@ -22,9 +22,14 @@ decide(rule, exitCode, score): { pass, reason }        // pure
 - The command runs in `bash -c` in the project workdir.
 - Timeout = the smaller of the check's `timeoutSec` and the run's time left. On timeout the whole process group is killed. Result: fail.
 - Output capture stops at 2 MB per stream.
+- Optional `cwd`: a subfolder of workdir. Optional `env`: extra variables (placeholders allowed).
+- Security: project commands never get jevin's secrets. Any variable whose name contains API_KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL is removed from the child env. A check that needs one must name it in its own `env`.
+- A failed check keeps the last 1500 characters of its output in history (`tail`), so the reason is visible without the run folder.
+- Exit 127 is reported as "command not found".
 
 ## Acceptance tests
 
 - `decide` covers exit, min, max and missing score. (test: "checks: decide is pure code")
 - Each score source reads the right number, and bad input gives no score. (test: "checks: score sources")
 - A slow command is killed and fails. (test: "checks: run a command ... enforce timeout")
+- Secrets are stripped; cwd, env, tail and 127 work. (test: "checks: secrets are not passed")

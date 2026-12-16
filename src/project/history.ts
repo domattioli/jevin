@@ -9,7 +9,7 @@ export interface RunRecord {
   project: string;
   label?: string;
   provenance?: Provenance;
-  checks: { id: string; outcome: string; reason: string; score: number | null; exitCode: number | null; ms: number }[];
+  checks: { id: string; outcome: string; reason: string; score: number | null; exitCode: number | null; ms: number; tail?: string }[];
   gates: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null }[];
   /** Checks and gates that passed. */
   passes: number;
