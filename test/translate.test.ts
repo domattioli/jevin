@@ -67,7 +67,13 @@ test("runSpec returns three columns, one call, cost recorded", async () => {
   assert.equal(fit!.score, 1.6);
   assert.ok(cols.jevOutput.costUsd > 0);
   assert.equal(budget.ledger.calls, 1);
+  assert.equal(cols.costs.inputTokens, 400);
+  assert.ok(cols.costs.flipShare > 0 && cols.costs.flipShare < 1);
+  assert.ok(Math.abs(cols.costs.callCostUsd - 400 * 0.042e-6) < 1e-12);
+  assert.equal(cols.costs.ledgerCalls, 1);
+  assert.ok(cols.costs.remainingUsd < 10);
   const md = renderMarkdown(cols);
+  assert.match(md, /flip test share/);
   assert.match(md, /\| Your words \| Jev input \| Jev output \|/);
 });
 

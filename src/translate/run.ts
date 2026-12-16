@@ -29,6 +29,25 @@ export interface AnswerRow {
   flip?: { noul: number; verdict: Verdict; flipped: boolean; gap: number };
 }
 
+/** Fourth block: where the money went. Jev bills input tokens only; output is free. */
+export interface CostDiagnostics {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** True when Jev reported no input tokens and the pre-call estimate was charged instead. */
+  estimated: boolean;
+  usdPerInputToken: number;
+  usdPerMillionInputTokens: number;
+  callCostUsd: number;
+  /** Flip questions' share of the call, split by request size (an estimate; Jev reports one total). */
+  flipCostUsd: number;
+  flipShare: number;
+  ledgerCalls: number;
+  spentUsdTotal: number;
+  capUsd: number;
+  remainingUsd: number;
+  callsLeftAtThisSize: number;
+}
+
 export interface ThreeColumns {
   words: string;
   jevInput: ReturnType<typeof buildRequest>;
@@ -40,6 +59,7 @@ export interface ThreeColumns {
     spentUsdTotal: number;
     capUsd: number;
   };
+  costs: CostDiagnostics;
 }
 
 export function verdict(p: number): Verdict {
@@ -94,7 +114,28 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
       rows.push({ name, type: "score", score: sc, probabilities: probs, summary: `${sc.toFixed(2)} of ${q.criteria.length - 1}: ${level}` });
     }
   }
+  const callCost = charged * JEV_USD_PER_INPUT_TOKEN;
+  const flipQs = Object.entries(request.questions).filter(([k]) => k.endsWith(FLIP_SUFFIX));
+  const flipShare = flipQs.length ? JSON.stringify(Object.fromEntries(flipQs)).length / JSON.stringify(request).length : 0;
+  const l = budget.ledger;
+  const remaining = Math.max(0, l.capUsd - l.spentUsd);
+  const costs: CostDiagnostics = {
+    inputTokens: tokens,
+    outputTokens: result.usage.output_tokens,
+    estimated: tokens === null,
+    usdPerInputToken: JEV_USD_PER_INPUT_TOKEN,
+    usdPerMillionInputTokens: JEV_USD_PER_INPUT_TOKEN * 1_000_000,
+    callCostUsd: callCost,
+    flipCostUsd: callCost * flipShare,
+    flipShare,
+    ledgerCalls: l.calls,
+    spentUsdTotal: l.spentUsd,
+    capUsd: l.capUsd,
+    remainingUsd: remaining,
+    callsLeftAtThisSize: callCost > 0 ? Math.floor(remaining / callCost) : 0,
+  };
   return {
+    costs,
     words: spec.text,
     jevInput: request,
     jevOutput: {
@@ -123,7 +164,18 @@ export function renderMarkdown(c: ThreeColumns): string {
     const input = `**${a.name}** (${a.type}): ${String(q.instructions)}${crit}` + (i === 0 ? `<br>${stateLine}` : "");
     lines.push(`| ${i === 0 ? cell(c.words) : ""} | ${cell(input)} | ${cell(a.summary)} |`);
   });
-  const o = c.jevOutput;
-  lines.push("", `model ${o.model} · ${o.inputTokens ?? "?"} input tokens · this call $${o.costUsd.toFixed(6)} · total $${o.spentUsdTotal.toFixed(6)} of $${o.capUsd}`);
+  const k = c.costs;
+  lines.push(
+    "",
+    "| Cost | Value |",
+    "|---|---|",
+    `| model | ${c.jevOutput.model} |`,
+    `| tokens in / out | ${k.inputTokens ?? "?"}${k.estimated ? " (estimate charged)" : ""} / ${k.outputTokens ?? "?"} (output free) |`,
+    `| price | $${k.usdPerMillionInputTokens} per million input tokens |`,
+    `| this call | $${k.callCostUsd.toFixed(6)} |`,
+    `| flip test share | $${k.flipCostUsd.toFixed(6)} (${(k.flipShare * 100).toFixed(0)}%, estimate) |`,
+    `| jevin total | $${k.spentUsdTotal.toFixed(6)} of $${k.capUsd} over ${k.ledgerCalls} calls |`,
+    `| remaining | $${k.remainingUsd.toFixed(6)} (~${k.callsLeftAtThisSize} calls this size) |`,
+  );
   return lines.join("\n");
 }
