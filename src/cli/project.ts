@@ -48,7 +48,9 @@ function line(e: { kind: "check" | "gate"; result: CheckResult | GateResult }): 
   }
   const g = r as GateResult;
   const probs = g.p !== null && g.pFlip !== null ? `p=${g.p.toFixed(2)} flip=${g.pFlip.toFixed(2)} ` : "";
-  return `${mark.padEnd(8)} gate  ${g.id.padEnd(28)} ${probs} ${g.reason}`;
+  const ctl = (g.controls ?? []).map((c) => `\n         control ${c.id}: ${c.outcome}${c.p !== null && c.pFlip !== null ? ` p=${c.p.toFixed(2)} flip=${c.pFlip.toFixed(2)}` : ""}`).join("");
+  const gap = g.flipGap !== undefined ? `gap=${g.flipGap.toFixed(2)} ` : "";
+  return `${mark.padEnd(8)} gate  ${g.id.padEnd(28)} ${probs}${gap} ${g.reason}${ctl}`;
 }
 
 function estimateLine(e: Estimate): string {
