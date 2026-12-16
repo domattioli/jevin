@@ -1,0 +1,18 @@
+{
+  "note": "Invented messy messages. Extract the reply-by date, and map a free status word to the schema enum. No real data.",
+  "dates": [
+    { "id": "e1", "text": "Thanks for the call on Dec 3. Legal needs your signed copy back by Dec 9. We close for the holiday on Dec 24.", "gold": "Dec 9" },
+    { "id": "e2", "text": "Invoice dated Nov 30. Payment is due Dec 15. A late fee starts Dec 16.", "gold": "Dec 15" },
+    { "id": "e3", "text": "We met Jan 4 and Jan 6. No deadline yet, I'll confirm one later.", "gold": null },
+    { "id": "e4", "text": "Reminder: the form opened Feb 1. Answers are due Feb 20, results go out Mar 2.", "gold": "Feb 20" }
+  ],
+  "statuses": {
+    "allowed": { "todo": "not started", "in_progress": "being worked on now", "blocked": "waiting on someone or something else", "done": "finished" },
+    "cases": [
+      { "id": "s1", "value": "In Progress", "gold": "in_progress" },
+      { "id": "s2", "value": "shipped it yesterday", "gold": "done" },
+      { "id": "s3", "value": "waiting on legal", "gold": "blocked" },
+      { "id": "s4", "value": "haven't touched it", "gold": "todo" }
+    ]
+  }
+}

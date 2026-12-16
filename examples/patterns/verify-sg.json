@@ -1,0 +1,12 @@
+{
+  "note": "Claims about structured-gist's hook-fix-recap source. Passage = the source file. gold: supported or unsupported. Written by hand for the demo.",
+  "passage_file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md",
+  "claims": [
+    { "id": "v1", "claim": "install_skills.sh only serves the consumer-repo flow.", "gold": "supported" },
+    { "id": "v2", "claim": "The harness scans ~/.claude/skills/ once at session start and does not hot reload.", "gold": "supported" },
+    { "id": "v3", "claim": "The fix runs link_repo_skills.sh at SessionStart.", "gold": "supported" },
+    { "id": "v4", "claim": "The fix also needs a full reboot of the host machine.", "gold": "unsupported" },
+    { "id": "v5", "claim": "After the fix, all 77 skills load.", "gold": "supported" },
+    { "id": "v6", "claim": "The installer was rewritten in Python to fix the problem.", "gold": "unsupported" }
+  ]
+}

@@ -1,0 +1,51 @@
+# Live demo of the four Jev patterns (spec 09): routing, verification, extraction, ranking.
+# Runs only when started by hand. Shares the $10 ledger with jev-live and project-live.
+name: patterns-live
+on:
+  workflow_dispatch:
+    inputs:
+      pattern:
+        description: "route, verify, extract, rank or all"
+        default: "all"
+      cap_usd:
+        description: "Total Jev spend cap in US dollars, across all runs (max 10)"
+        default: "10"
+permissions:
+  contents: read
+concurrency:
+  group: jev-live
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: domattioli/structured-gist
+          path: sg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Restore spend ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+          restore-keys: jev-ledger-
+      - name: Run demos
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.JEV_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          JEVIN_BUDGET_USD: ${{ inputs.cap_usd }}
+          PATTERN: ${{ inputs.pattern }}
+        run: node --experimental-strip-types scripts/patterns-demo.ts "$PATTERN" --sg sg
+      - name: Save spend ledger
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}

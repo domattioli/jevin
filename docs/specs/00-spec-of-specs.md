@@ -24,6 +24,7 @@ Rule 4: every run has a time limit and a spend limit. Total live Jev spend stays
 | 06 | [plot](06-plot.md) | Passes per run over time, against a baseline | 4 | built out Dec 16: trend panels, unusable marks, baseline diff |
 | 07 | [adapter: RL quadmesh](07-adapter-rl-quadmesh.md) | ADMESH tri, Gmsh, paving, RL on one domain. Metrics TBD | 5 | built out Dec 16: contract checker, fixture, diff gate control; metrics TBD |
 | 08 | [adapter: structured-gist](08-adapter-structured-gist.md) | pytest, smoke, linter, scorer, claim gates | 5 | built out Dec 16: split gates, a control per gate, live 11/11 |
+| 09 | [Jev patterns](09-jev-patterns.md) | Routing, verification, extraction, ranking: rules, narrow Jev choice, threshold, fallback | 6 | built Dec 16: 4 primitives, shadow eval, live demo |
 
 Order means: build a lower number first. Same number: build in any order.
 

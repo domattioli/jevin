@@ -1,0 +1,24 @@
+{
+  "note": "Invented messages with the right route. Used by the routing demo and its shadow eval. No real data.",
+  "routes": [
+    { "id": "mesh_research", "description": "Mesh generation research: quad or triangle meshes, element quality, meshing tools, reinforcement learning for meshing.", "match": ["\\bCHILmesh\\b", "\\bgmsh\\b"] },
+    { "id": "dev_tooling", "description": "Software tooling: code repositories, CI runs, test failures, agent harnesses, deploys." },
+    { "id": "job_search", "description": "Job search: applications, recruiters, interviews, resumes, offers." },
+    { "id": "travel", "description": "Travel: flights, trains, hotels, trip dates and bookings." },
+    { "id": "health_fitness", "description": "Health and fitness: workouts, meals, calories, sleep, physical therapy." }
+  ],
+  "cases": [
+    { "id": "r1", "message": "Can you check why CHILmesh's tests fail on Windows?", "gold": "mesh_research" },
+    { "id": "r2", "message": "The quads near the coastline come out badly skewed after smoothing.", "gold": "mesh_research" },
+    { "id": "r3", "message": "CI on the harness repo went red after the last push.", "gold": "dev_tooling" },
+    { "id": "r4", "message": "Add a retry to the deploy step, it flakes about once a week.", "gold": "dev_tooling" },
+    { "id": "r5", "message": "The recruiter wants two times for a second-round call next week.", "gold": "job_search" },
+    { "id": "r6", "message": "Tighten the summary section of my resume for an AI engineer role.", "gold": "job_search" },
+    { "id": "r7", "message": "Find me a train to Philly on Friday afternoon under $60.", "gold": "travel" },
+    { "id": "r8", "message": "Is there a cheaper hotel near the venue for the 18th?", "gold": "travel" },
+    { "id": "r9", "message": "Log 3 sets of 8 split squats at 40 pounds.", "gold": "health_fitness" },
+    { "id": "r10", "message": "How many calories are left for today after that burrito?", "gold": "health_fitness" },
+    { "id": "r11", "message": "Can the RL agent's reward penalize triangles left in the mesh?", "gold": "mesh_research" },
+    { "id": "r12", "message": "Prep me for the take-home: they want an eval harness for an LLM app.", "gold": "job_search" }
+  ]
+}
