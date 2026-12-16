@@ -1,0 +1,62 @@
+# jevin
+
+Own coding-agent harness. Parts taken from the most popular open harnesses, with one new idea:
+
+**Judgments from Jev, decisions in code.** A large model (Claude, or any OpenAI-compatible model) does the work. Jev (TypeSafe System One) answers small yes/no questions with a probability. Plain code reads those numbers and decides.
+
+## What works now (v0)
+
+- Agent loop: model calls tools until it stops. All tool results go back in one message. Stops on refusal, max tokens, or max steps.
+- Tools: read, write, edit, bash, grep, glob, ls.
+- Permission modes: `read-only`, `workspace-write` (default), `full`. Rules in `.jevin/config.json` (last match wins).
+- Jev risk judge for shell commands. Jev answers 7 risk questions (deletes files, network, outside workspace, installs software, discards git work, reads secrets, admin rights).
+  - Every risk below 0.3: run it.
+  - Any risk at 0.7 or more: ask the user, and name the risk.
+  - Anything between: ask the user, and say Jev was not sure.
+  - Jev call fails: ask the user. A failed call is never read as "safe".
+- Spend cap for Jev: ledger in `.jevin/budget.json`. A call that would pass the cap does not run.
+- Sessions as JSONL trees (fork from any message). `AGENTS.md` / `CLAUDE.md` context files.
+- Providers: Anthropic (`claude-opus-5-5`, adaptive thinking, server-side refusal fallbacks on), OpenAI-compatible, mock.
+
+## Run
+
+Needs Node 22.6 or newer.
+
+```sh
+npm install
+ant auth login            # or set ANTHROPIC_API_KEY
+export TYPESAFE_API_KEY=...  # your Jev key; keep it out of chats and commits
+node bin/jevin.js         # chat in this folder
+node bin/jevin.js exec "add a test for parse()"
+node bin/jevin.js judge "rm -rf build"   # one live Jev call
+node bin/jevin.js budget
+```
+
+Flags: `--provider anthropic|openai|mock`, `--model`, `--mode`, `--plan` (read-only tools), `--judge jev|none`, `--resume <file>`, `--yes`.
+
+## Tests
+
+```sh
+npm run typecheck
+npm test                  # offline, no keys, no spend
+npm run eval:judge        # live Jev eval, needs TYPESAFE_API_KEY, stops at JEVIN_BUDGET_USD (default 10)
+```
+
+Live eval in GitHub: Actions tab, **jev-live**, Run workflow. It reads the repo secret `JEV_API_KEY`. The spend ledger is kept between runs, so the $10 cap covers all runs together. It only runs when started by hand.
+
+What a live eval sends to TypeSafe: the 22 test commands in `test/fixtures/bash-cases.json`, a made-up folder path, and the question text in `src/judge/questions.ts`. Nothing else.
+
+## Layout
+
+```
+src/core        loop, types, events, system prompt
+src/tools       read write edit bash grep glob ls
+src/permission  modes, rules, safe list, judge step
+src/judge       Jev adapter, questions, truth table, budget
+src/providers   anthropic, openai-compat, mock
+src/session     JSONL session tree
+src/context     AGENTS.md loader
+src/cli         CLI
+```
+
+See `docs/sources.md` for which harness each idea came from.

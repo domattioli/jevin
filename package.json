@@ -1,0 +1,27 @@
+{
+  "name": "jevin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Own coding-agent harness: LLM does the work, Jev (TypeSafe System One) makes the fast judgments, code makes the decisions.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "bin": {
+    "jevin": "bin/jevin.js"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types --no-warnings=ExperimentalWarning src/cli/main.ts",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "eval:judge": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-judge.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@typesafe-ai/sdk": "^0.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~5.9"
+  }
+}

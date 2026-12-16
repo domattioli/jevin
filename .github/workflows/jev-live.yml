@@ -1,0 +1,57 @@
+# Live Jev tests. Runs only when started by hand (Actions tab > jev-live > Run workflow),
+# so nobody else's pull request can spend the budget. Secrets never reach forks.
+name: jev-live
+on:
+  workflow_dispatch:
+    inputs:
+      budget_usd:
+        description: "Total spend cap in US dollars, across all runs"
+        default: "10"
+      model:
+        description: "Jev model"
+        default: "jev-latest"
+permissions:
+  contents: read
+concurrency:
+  group: jev-live
+  cancel-in-progress: false
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The ledger carries total spend from run to run, so the cap holds across runs.
+      - name: Restore spend ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+          restore-keys: jev-ledger-
+      - name: Run judge eval
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.JEV_API_KEY }}
+          JEVIN_BUDGET_USD: ${{ inputs.budget_usd }}
+          JEV_MODEL: ${{ inputs.model }}
+        run: npm run eval:judge
+      - name: Save spend ledger
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jev-eval-${{ github.run_id }}
+          path: |
+            .jevin/eval-results.json
+            .jevin/judge.log.jsonl
+            .jevin/budget.json
+          if-no-files-found: ignore
