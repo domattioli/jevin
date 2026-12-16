@@ -15,7 +15,8 @@
     "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "eval:judge": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/eval-judge.ts",
-    "live:services": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/live-services.ts"
+    "live:services": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/live-services.ts",
+    "ask:jev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ask-jev.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

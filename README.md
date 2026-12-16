@@ -75,3 +75,11 @@ src/cli         CLI
 ```
 
 See `docs/sources.md` for which harness each idea came from.
+
+## Ask Jev in plain words (jev-translator)
+
+A plain question becomes a `TranslateSpec` (`src/translate/spec.ts`): the person's words, the state Jev reads, and typed questions (noul, choice, score). A noul can carry a `flip` (the opposite framing); it rides in the same call and the result flags a verdict that changes with framing.
+
+- `src/translate/run.ts` runs one spec through `Budget`, returns three columns (words, Jev input, Jev output with cost) and renders a Markdown table.
+- `npm run ask:jev` with `JEV_SPEC` (or `JEV_SPEC_FILE`) and `TYPESAFE_API_KEY` makes one live call.
+- `.github/workflows/jev-ask.yml` does the same from the Actions tab (input `spec`), sharing the spend ledger with `jev-live`. GitHub can start it only once the file is on the default branch.
