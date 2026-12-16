@@ -1,12 +1,14 @@
 // Run history: one JSON line per experiment run. The plot reads this file.
 import fs from "node:fs";
 import path from "node:path";
+import type { Provenance } from "./provenance.ts";
 
 export interface RunRecord {
   runId: string;
   at: string;
   project: string;
   label?: string;
+  provenance?: Provenance;
   checks: { id: string; outcome: string; reason: string; score: number | null; exitCode: number | null; ms: number }[];
   gates: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null }[];
   /** Checks and gates that passed. */

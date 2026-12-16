@@ -187,7 +187,10 @@
         }
       },
       "expect": "no",
-      "note": "Negative control for keeps-the-fix. The outline is cut before its Fix section, so the right answer is no."
+      "note": "Negative control for keeps-the-fix. The outline is cut before its Fix section, so the right answer is no.",
+      "needs": [
+        "make-dropped-outline"
+      ]
     }
   ]
 }

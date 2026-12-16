@@ -44,6 +44,8 @@ export interface GateSpec {
   criteria?: Criteria;
   flipCriteria?: Criteria;
   state: Record<string, StateSource>;
+  /** Checks that must run first, for example one that writes a file into {out}. State that names a check adds it too. */
+  needs?: string[];
   /** Cut each state value to this many characters, to bound spend. Default 20000. */
   maxChars?: number;
   enabled?: boolean;
@@ -175,6 +177,10 @@ export function validateProject(raw: unknown): ProjectConfig {
     if (typeof g.question === "string" && g.question === g.flip) out.push(`${where}.flip must differ from question`);
     if (g.expect !== undefined && g.expect !== "yes" && g.expect !== "no") out.push(`${where}.expect must be yes or no`);
     checkState(g.state, where, checkIds, out);
+    if (g.needs !== undefined) {
+      if (!Array.isArray(g.needs)) out.push(`${where}.needs must be a list of check ids`);
+      else for (const n of g.needs) if (typeof n !== "string" || !checkIds.has(n)) out.push(`${where}.needs names unknown check "${String(n)}"`);
+    }
   });
   const b = raw.budget;
   if (!isObj(b)) out.push("budget must be an object with maxSeconds and maxUsd");

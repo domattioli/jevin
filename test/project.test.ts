@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { FakeJudge, tmpdir } from "./helpers.ts";
 import { ConfigError, validateProject } from "../src/project/schema.ts";
 import { loadProject } from "../src/project/load.ts";
@@ -231,4 +232,33 @@ test("shipped project configs validate", () => {
     assert.equal(c.name, p);
     assert.ok(c.budget.maxUsd <= 0.05);
   }
+});
+
+test("core: gates mode runs only the checks that gates need, and records provenance", async () => {
+  const { dir, file } = writeProject(
+    base({
+      checks: [
+        { id: "make", run: "echo made > {out}/x.txt", pass: { exit: 0 } },
+        { id: "slow-suite", run: "exit 1", pass: { exit: 0 } },
+      ],
+      gates: [gate({ id: "reads-file", needs: ["make"], state: { x: { file: "{out}/x.txt" } } })],
+    }),
+  );
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["-C", dir, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]);
+  const stateDir = tmpdir();
+  const out = await runExperiment(loadProject(file), { judge: new FakeJudge({ question: 0.9, flip: 0.1 }), stateDir, only: "gates" });
+  assert.deepEqual(out.checks.map((c) => c.id), ["make"]);
+  assert.equal(out.gates[0].outcome, "pass");
+  const prov = out.record.provenance!;
+  assert.match(prov.configSha256, /^[0-9a-f]{64}$/);
+  assert.match(prov.workdirCommit ?? "", /^[0-9a-f]{40}$/);
+  assert.equal(prov.workdirDirty, true, "config file is untracked");
+  const result = JSON.parse(fs.readFileSync(path.join(stateDir, "runs", out.record.runId, "result.json"), "utf8"));
+  assert.equal(result.checks[0].stdout, "");
+  assert.equal(result.provenance.configSha256, prov.configSha256);
+});
+
+test("config: needs must name a real check", () => {
+  assert.throws(() => validateProject(base({ gates: [gate({ needs: ["nope"] })] })), /needs names unknown check/);
 });

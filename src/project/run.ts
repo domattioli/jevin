@@ -8,6 +8,7 @@ import { runCheck, type CheckResult } from "./checks.ts";
 import { runGate, type GateResult } from "./gates.ts";
 import { appendRun, type RunRecord } from "./history.ts";
 import type { LoadedProject } from "./load.ts";
+import { provenance } from "./provenance.ts";
 
 export interface RunOptions {
   /** Live or fake judge. Undefined = gates are skipped. */
@@ -34,10 +35,18 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
   fs.mkdirSync(out, { recursive: true });
   const vars = { workdir: p.workdir, out, config_dir: p.configDir };
 
+  // In gates-only mode, run just the checks that enabled gates need (named in state or in needs).
+  const needed = new Set<string>();
+  for (const g of p.config.gates) {
+    if (g.enabled === false) continue;
+    for (const id of g.needs ?? []) needed.add(id);
+    for (const src of Object.values(g.state)) if (typeof src === "object" && "check" in src) needed.add(src.check);
+  }
   const checks: CheckResult[] = [];
-  if (o.only !== "gates") {
+  {
     for (const spec of p.config.checks) {
       if (spec.enabled === false) continue;
+      if (o.only === "gates" && !needed.has(spec.id)) continue;
       let r: CheckResult;
       if (!budget.timeLeft()) r = { id: spec.id, outcome: "skipped", reason: "time budget used up", exitCode: null, score: null, ms: 0, stdout: "", stderr: "" };
       else r = await runCheck(spec, { cwd: p.workdir, vars, timeoutMs: budget.remainingMs() });
@@ -72,6 +81,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
     runId,
     at: new Date(budget.startedAt).toISOString(),
     project: p.config.name,
+    provenance: provenance(p.configFile, p.workdir),
     ...(o.label ? { label: o.label } : {}),
     checks: checks.map(({ id, outcome, reason, score, exitCode, ms }) => ({ id, outcome, reason, score, exitCode, ms })),
     gates: gates.map(({ id, outcome, reason, p: pr, pFlip }) => ({ id, outcome, reason, p: pr, pFlip })),

@@ -26,14 +26,18 @@ jevin project gates <config>
 jevin project plot <config>
 ```
 
+Gates-only mode (`jevin project gates`) runs just the checks that enabled gates need:
+checks named in a gate's state (`{ "check": "id" }`) and in its `needs` list.
+
 Steps in one run:
 
 1. Start the run budget (spec 05).
 2. Make a run folder `stateDir/runs/<runId>/`. Commands see it as `{out}`.
 3. Run each enabled check in file order (spec 03).
 4. Run each enabled gate in file order (spec 04). A gate can read a check's output.
-5. Write `result.json` in the run folder. Append one line to `stateDir/history.jsonl`.
-6. Exit 0 only when every counted item passed.
+5. Record provenance: SHA-256 of the config file, the project's git commit and whether it has uncommitted changes, jevin's commit, Node version.
+6. Write `result.json` in the run folder. Append one line to `stateDir/history.jsonl`.
+7. Exit 0 only when every counted item passed.
 
 ## Acceptance tests
 
@@ -42,3 +46,4 @@ Steps in one run:
 - History keeps no raw command output. The run folder keeps it.
 - With no judge, gates are "skipped" and do not count in the total.
 - An unusable gate makes the run exit non-zero. (test: "cli: unusable gate")
+- Gates-only mode runs only needed checks. Provenance and `result.json` are written. (test: "core: gates mode runs only the checks that gates need")
