@@ -40,7 +40,8 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
   for (const g of p.config.gates) {
     if (g.enabled === false) continue;
     for (const id of g.needs ?? []) needed.add(id);
-    for (const src of Object.values(g.state)) if (typeof src === "object" && "check" in src) needed.add(src.check);
+    for (const st of [g.state, ...(g.controls ?? []).map((c) => c.state)])
+      for (const src of Object.values(st)) if (typeof src === "object" && "check" in src) needed.add(src.check);
   }
   const checks: CheckResult[] = [];
   {
@@ -84,7 +85,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
     provenance: provenance(p.configFile, p.workdir),
     ...(o.label ? { label: o.label } : {}),
     checks: checks.map(({ id, outcome, reason, score, exitCode, ms, tail }) => ({ id, outcome, reason, score, exitCode, ms, ...(tail ? { tail } : {}) })),
-    gates: gates.map(({ id, outcome, reason, p: pr, pFlip }) => ({ id, outcome, reason, p: pr, pFlip })),
+    gates: gates.map(({ id, outcome, reason, p: pr, pFlip, flipGap, controls }) => ({ id, outcome, reason, p: pr, pFlip, ...(flipGap !== undefined ? { flipGap } : {}), ...(controls ? { controls } : {}) })),
     passes: [...checks, ...gates].filter((r) => r.outcome === "pass").length,
     total: checks.length + gates.filter((g) => g.outcome !== "skipped" || g.reason !== "judge is off").length,
     unusableGates: gates.filter((g) => g.outcome === "unusable").length,

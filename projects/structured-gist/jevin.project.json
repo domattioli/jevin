@@ -144,7 +144,22 @@
           "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
         }
       },
-      "note": "Split from keeps-every-claim on Dec 16 2026."
+      "note": "Split from keeps-every-claim on Dec 16 2026.",
+      "needs": [
+        "make-dropped-outline"
+      ],
+      "controls": [
+        {
+          "id": "dropped-fix-section",
+          "expect": "no",
+          "state": {
+            "outline": {
+              "file": "{out}/dropped.md"
+            }
+          },
+          "note": "The outline cut before its Fix section. The right answer is no."
+        }
+      ]
     },
     {
       "id": "adds-no-claim",
@@ -166,32 +181,6 @@
           "file": "skills/structured-gist/benchmarks/renderings/hook-fix-recap/kg.md"
         }
       }
-    },
-    {
-      "id": "control-dropped-fix",
-      "question": "Does the outline state every step of the fix that the source describes?",
-      "flip": "Does the outline leave out a step of the fix that the source describes?",
-      "criteria": {
-        "true": "Each step or property of the fix that the source describes is in the outline, even if shortened.",
-        "false": "At least one step or property of the fix that the source describes is missing from the outline."
-      },
-      "flipCriteria": {
-        "true": "At least one step or property of the fix that the source describes is missing from the outline.",
-        "false": "Each step or property of the fix that the source describes is in the outline, even if shortened."
-      },
-      "state": {
-        "source": {
-          "file": "skills/structured-gist/benchmarks/corpus/sources/hook-fix-recap.md"
-        },
-        "outline": {
-          "file": "{out}/dropped.md"
-        }
-      },
-      "expect": "no",
-      "note": "Negative control for keeps-the-fix. The outline is cut before its Fix section, so the right answer is no.",
-      "needs": [
-        "make-dropped-outline"
-      ]
     }
   ]
 }

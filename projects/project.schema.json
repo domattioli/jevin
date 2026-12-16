@@ -284,6 +284,35 @@
             ]
           }
         },
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "state",
+              "expect"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "state": {
+                "type": "object"
+              },
+              "expect": {
+                "enum": [
+                  "yes",
+                  "no"
+                ]
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "needs": {
           "type": "array",
           "items": {

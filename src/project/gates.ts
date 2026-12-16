@@ -28,6 +28,9 @@ export interface GateResult {
   pFlip: number | null;
   verdict: Verdict | null;
   flipVerdict: Verdict | null;
+  /** |p + pFlip - 1|. 0 = perfectly mirrored answers. Large = framing moves the answer. */
+  flipGap?: number;
+  controls?: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null }[];
   model?: string;
 }
 
@@ -77,6 +80,21 @@ export function gateQuestions(spec: GateSpec): Record<string, NoulSpec> {
   return { question: q, flip: f };
 }
 
+/** One question + flip on one state. Throws on judge failure. */
+async function ask(spec: GateSpec, judge: Judge, state: Record<string, string>, expect: "yes" | "no") {
+  const r = await judge.nouls(state, gateQuestions(spec));
+  const p = r.answers.question;
+  const pFlip = r.answers.flip;
+  if (typeof p !== "number" || typeof pFlip !== "number") throw new JudgeError("judge gave no answer");
+  return { p, pFlip, model: r.model, ...decideGate(expect, p, pFlip) };
+}
+
+function failure(e: unknown): Pick<GateResult, "outcome" | "reason"> {
+  // A failed call is an error, never a "no". A spend stop is a skip.
+  if (e instanceof BudgetExceeded) return { outcome: "skipped", reason: e.message };
+  return { outcome: "error", reason: (e as Error).message };
+}
+
 export async function runGate(spec: GateSpec, judge: Judge | undefined, ctx: GateContext): Promise<GateResult> {
   const empty = { id: spec.id, p: null, pFlip: null, verdict: null, flipVerdict: null };
   if (!judge) return { ...empty, outcome: "skipped", reason: "judge is off" };
@@ -86,16 +104,37 @@ export async function runGate(spec: GateSpec, judge: Judge | undefined, ctx: Gat
   } catch (e) {
     return { ...empty, outcome: "error", reason: `cannot build state: ${(e as Error).message}` };
   }
+  let main;
   try {
-    const r = await judge.nouls(state, gateQuestions(spec));
-    const p = r.answers.question;
-    const pFlip = r.answers.flip;
-    if (typeof p !== "number" || typeof pFlip !== "number") return { ...empty, outcome: "error", reason: "judge gave no answer" };
-    return { id: spec.id, p, pFlip, model: r.model, ...decideGate(spec.expect ?? "yes", p, pFlip) };
+    main = await ask(spec, judge, state, spec.expect ?? "yes");
   } catch (e) {
-    // A failed call is an error, never a "no".
-    if (e instanceof BudgetExceeded) return { ...empty, outcome: "skipped", reason: e.message };
-    if (e instanceof JudgeError) return { ...empty, outcome: "error", reason: e.message };
-    return { ...empty, outcome: "error", reason: (e as Error).message };
+    return { ...empty, ...failure(e) };
   }
+  const result: GateResult = { id: spec.id, ...main, flipGap: Math.abs(main.p + main.pFlip - 1) };
+  if (main.outcome === "unusable" || !spec.controls?.length) return result;
+
+  // Controls: the same question on inputs with a known answer. A wrong or unsure control
+  // means the question cannot tell good input from bad, so the gate is not trustworthy.
+  result.controls = [];
+  for (const c of spec.controls) {
+    let cState: Record<string, string>;
+    try {
+      cState = { ...state, ...buildState({ ...spec, state: c.state }, ctx) };
+    } catch (e) {
+      result.controls.push({ id: c.id, outcome: "error", reason: `cannot build state: ${(e as Error).message}`, p: null, pFlip: null });
+      continue;
+    }
+    try {
+      const a = await ask(spec, judge, cState, c.expect);
+      result.controls.push({ id: c.id, outcome: a.outcome, reason: a.reason, p: a.p, pFlip: a.pFlip });
+    } catch (e) {
+      result.controls.push({ id: c.id, ...failure(e), p: null, pFlip: null });
+    }
+  }
+  const bad = result.controls.find((c) => c.outcome !== "pass");
+  if (bad) {
+    const why = bad.outcome === "fail" ? "gave the wrong answer" : bad.outcome === "unusable" ? "failed the flip test" : `could not run (${bad.reason})`;
+    return { ...result, outcome: bad.outcome === "error" || bad.outcome === "skipped" ? bad.outcome : "unusable", reason: `control ${bad.id} ${why}; main: ${main.reason}` };
+  }
+  return { ...result, reason: `${main.reason}; ${result.controls.length} control(s) right` };
 }

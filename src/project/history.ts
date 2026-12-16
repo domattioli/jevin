@@ -10,7 +10,7 @@ export interface RunRecord {
   label?: string;
   provenance?: Provenance;
   checks: { id: string; outcome: string; reason: string; score: number | null; exitCode: number | null; ms: number; tail?: string }[];
-  gates: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null }[];
+  gates: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null; flipGap?: number; controls?: { id: string; outcome: string; reason: string; p: number | null; pFlip: number | null }[] }[];
   /** Checks and gates that passed. */
   passes: number;
   /** Checks and gates that ran or were due to run. */

@@ -31,7 +31,7 @@ Map structured-gist's three test layers into jevin:
 |----|----------|--------|
 | keeps-every-claim | Does the outline keep every claim from the source? | yes |
 | adds-no-claim | Is every claim in the outline supported by the source? | yes |
-| control-dropped-claims | same as keeps-every-claim, on the outline cut before its Fix section | no |
+| (control on keeps-the-fix) dropped-fix-section | same question, on the outline cut before its Fix section | no |
 
 Each gate costs well under $0.001.
 

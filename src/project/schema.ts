@@ -37,6 +37,15 @@ export interface Criteria {
   false?: string;
 }
 
+export interface GateControl {
+  id: string;
+  /** State values to replace for this control. Other values stay as in the gate. */
+  state: Record<string, StateSource>;
+  /** The right answer for this input. */
+  expect: "yes" | "no";
+  note?: string;
+}
+
 export interface GateSpec {
   id: string;
   /** One narrow yes/no question about the state. Never "will this work?". */
@@ -48,6 +57,8 @@ export interface GateSpec {
   criteria?: Criteria;
   flipCriteria?: Criteria;
   state: Record<string, StateSource>;
+  /** Known-answer runs of the same question. Each replaces some state values. All must answer right, or the gate is unusable. */
+  controls?: GateControl[];
   /** Checks that must run first, for example one that writes a file into {out}. State that names a check adds it too. */
   needs?: string[];
   /** Cut each state value to this many characters, to bound spend. Default 20000. */
@@ -93,7 +104,7 @@ const BROAD = /\b(will (this|it) work|is (this|it) (good|correct|right)|should (
 
 const TOP_KEYS = ["$schema", "name", "description", "workdir", "checks", "gates", "budget", "plot"];
 const CHECK_KEYS = ["id", "run", "pass", "score", "timeoutSec", "cwd", "env", "enabled", "note"];
-const GATE_KEYS = ["id", "question", "flip", "expect", "criteria", "flipCriteria", "state", "needs", "maxChars", "enabled", "note"];
+const GATE_KEYS = ["id", "question", "flip", "expect", "criteria", "flipCriteria", "state", "controls", "needs", "maxChars", "enabled", "note"];
 const BUDGET_KEYS = ["maxSeconds", "maxUsd"];
 const PLOT_KEYS = ["baseline", "title"];
 
@@ -197,6 +208,19 @@ export function validateProject(raw: unknown): ProjectConfig {
     if (typeof g.question === "string" && g.question === g.flip) out.push(`${where}.flip must differ from question`);
     if (g.expect !== undefined && g.expect !== "yes" && g.expect !== "no") out.push(`${where}.expect must be yes or no`);
     checkState(g.state, where, checkIds, out);
+    if (g.controls !== undefined) {
+      if (!Array.isArray(g.controls)) out.push(`${where}.controls must be a list`);
+      else
+        g.controls.forEach((c: unknown, j: number) => {
+          const cw = `${where}.controls[${j}]`;
+          if (!isObj(c)) return void out.push(`${cw} must be an object`);
+          unknownKeys(c, ["id", "state", "expect", "note"], cw, out);
+          if (typeof c.id !== "string" || !ID.test(c.id)) out.push(`${cw}.id must be lower-case letters, digits, . _ or -`);
+          if (c.expect !== "yes" && c.expect !== "no") out.push(`${cw}.expect must be yes or no`);
+          checkState(c.state, cw, checkIds, out);
+          if (isObj(c.state) && isObj(g.state)) for (const k of Object.keys(c.state)) if (!(k in g.state)) out.push(`${cw}.state.${k} is not a state key of the gate`);
+        });
+    }
     if (g.needs !== undefined) {
       if (!Array.isArray(g.needs)) out.push(`${where}.needs must be a list of check ids`);
       else for (const n of g.needs) if (typeof n !== "string" || !checkIds.has(n)) out.push(`${where}.needs names unknown check "${String(n)}"`);

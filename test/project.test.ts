@@ -305,3 +305,31 @@ test("checks: secrets are not passed to project commands; cwd, env, tail and 127
   const ok = await runCheck({ id: "ok", run: "true", pass: { exit: 0 } }, { cwd: dir, vars: {}, timeoutMs: 10_000 });
   assert.equal(ok.tail, undefined);
 });
+
+test("gates: controls must answer right, or the gate is unusable", async () => {
+  const ctx = { cwd: "/", vars: {}, checkOutput: () => undefined };
+  // Judge answers by the outline text: "good" -> yes, "bad" -> no, "vague" -> unsure.
+  const byText = {
+    async nouls(state: Record<string, unknown>, qs: Record<string, unknown>) {
+      const t = String(state.outline);
+      const p = t === "good" ? 0.95 : t === "bad" ? 0.05 : 0.5;
+      return { answers: Object.fromEntries(Object.keys(qs).map((k) => [k, k === "question" ? p : 1 - p])), model: "fake", inputTokens: 10 };
+    },
+  };
+  const g = (controls: unknown[]) => gate({ state: { source: "s", outline: "good" }, controls }) as never;
+  const ok = await runGate(g([{ id: "c1", expect: "no", state: { outline: "bad" } }]), byText, ctx);
+  assert.equal(ok.outcome, "pass");
+  assert.equal(ok.controls?.[0].outcome, "pass");
+  assert.ok((ok.flipGap ?? 1) < 1e-9);
+  const wrong = await runGate(g([{ id: "c1", expect: "no", state: { outline: "good" } }]), byText, ctx);
+  assert.equal(wrong.outcome, "unusable");
+  assert.match(wrong.reason, /control c1 gave the wrong answer/);
+  const vague = await runGate(g([{ id: "c2", expect: "no", state: { outline: "vague" } }]), byText, ctx);
+  assert.equal(vague.outcome, "unusable");
+  assert.match(vague.reason, /failed the flip test/);
+});
+
+test("config: control state keys must exist on the gate", () => {
+  assert.throws(() => validateProject(base({ gates: [gate({ controls: [{ id: "c", expect: "no", state: { nope: "x" } }] })] })), /not a state key of the gate/);
+  assert.throws(() => validateProject(base({ gates: [gate({ controls: [{ id: "c", expect: "maybe", state: { text: "x" } }] })] })), /expect must be yes or no/);
+});
