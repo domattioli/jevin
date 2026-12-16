@@ -18,6 +18,23 @@ Own coding-agent harness. Parts taken from the most popular open harnesses, with
 - Sessions as JSONL trees (fork from any message). `AGENTS.md` / `CLAUDE.md` context files.
 - Providers: Anthropic (`claude-opus-5-5`, adaptive thinking, server-side refusal fallbacks on), OpenAI-compatible, mock.
 
+## Projects: checks, Jev gates, budget, plot
+
+jevin works for any project. Each project has one config file in `projects/<name>/jevin.project.json`.
+
+- **Checks**: commands score the work. Code decides pass or fail.
+- **Gates**: narrow Jev yes/no questions. Each gate is asked twice in one call, with opposite framing (flip test). If the answers do not flip, the gate is unusable and does not count.
+- **Budget**: time and Jev spend per run. Total live spend is capped at $10.
+- **Plot**: passes per run against a baseline (`plot.svg`, `history.csv`).
+
+```
+node bin/jevin.js project validate projects/structured-gist/jevin.project.json
+node bin/jevin.js project run projects/structured-gist/jevin.project.json --workdir ../structured-gist --judge none --label baseline
+node bin/jevin.js project plot projects/structured-gist/jevin.project.json
+```
+
+Live gates run in GitHub: Actions > project-live > Run workflow. Specs: [docs/specs/00-spec-of-specs.md](docs/specs/00-spec-of-specs.md).
+
 ## Outside services (optional)
 
 Each one turns on only when its key is set. Check with `node bin/jevin.js services`.

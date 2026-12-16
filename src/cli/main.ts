@@ -26,6 +26,7 @@ Usage:
   jevin judge "<command>"         ask Jev how risky a shell command is (one live call)
   jevin budget                    show live Jev spend
   jevin services                  show which outside services are on
+  jevin project <cmd> <config>    run a project's checks and Jev gates (jevin project --help)
 
 Options:
   --provider anthropic|openai|mock   default anthropic
@@ -45,6 +46,11 @@ function judgeFor(cfg: Config, cwd: string): { judge?: Judge; budget: Budget } {
 }
 
 async function main() {
+  if (process.argv[2] === "project") {
+    const { projectMain } = await import("./project.ts");
+    process.exitCode = await projectMain(process.argv.slice(3));
+    return;
+  }
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {

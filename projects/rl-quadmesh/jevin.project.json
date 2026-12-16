@@ -1,0 +1,50 @@
+{
+  "name": "rl-quadmesh",
+  "description": "RL quad meshing on a real coastal domain. Compare four meshers on the same domain: ADMESH (triangles), Gmsh, paving, RL. Metrics are TBD, so the metric checks are off until the metric file format is set.",
+  "workdir": "../../../quadmesh-experiment",
+  "budget": { "maxSeconds": 3600, "maxUsd": 0.05 },
+  "plot": { "title": "rl-quadmesh: passes per run" },
+  "checks": [
+    {
+      "id": "results-exist",
+      "note": "Each mesher writes results/<mesher>.json for the same domain (for example Shinnecock or WNAT).",
+      "run": "test -f results/admesh-tri.json && test -f results/gmsh.json && test -f results/paving.json && test -f results/rl.json",
+      "pass": { "exit": 0 }
+    },
+    {
+      "id": "same-domain",
+      "note": "All four result files name the same domain.",
+      "run": "python3 -c \"import json,sys; d=[json.load(open(f'results/{m}.json'))['domain'] for m in ['admesh-tri','gmsh','paving','rl']]; sys.exit(0 if len(set(d))==1 else 1)\"",
+      "pass": { "exit": 0 }
+    },
+    {
+      "id": "rl-quad-fraction",
+      "enabled": false,
+      "note": "TBD metric. Example: share of quad elements in the RL mesh.",
+      "run": "true",
+      "score": { "from": "json-file", "file": "results/rl.json", "path": "metrics.quad_fraction" },
+      "pass": { "min": 0.95 }
+    },
+    {
+      "id": "rl-vs-gmsh-quality",
+      "enabled": false,
+      "note": "TBD metric. Example: RL minimum element quality minus Gmsh minimum element quality, written by the comparison script.",
+      "run": "true",
+      "score": { "from": "json-file", "file": "results/compare.json", "path": "rl_minus_gmsh.min_quality" },
+      "pass": { "min": 0 }
+    }
+  ],
+  "gates": [
+    {
+      "id": "diff-in-scope",
+      "enabled": false,
+      "note": "Decision-point gate before an agent's change is kept. Turn on once the experiment writes plan.md and a diff.",
+      "question": "Does the diff change only the files that the plan names?",
+      "flip": "Does the diff change at least one file that the plan does not name?",
+      "state": {
+        "plan": { "file": "plan.md" },
+        "diff": { "file": "{out}/change.diff" }
+      }
+    }
+  ]
+}

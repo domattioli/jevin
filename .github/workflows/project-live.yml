@@ -1,0 +1,98 @@
+# Live project run: checks plus Jev gates for one project. Runs only when started by hand.
+# Total Jev spend shares the same ledger as jev-live, so the $10 cap holds across both workflows.
+name: project-live
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Project folder under projects/"
+        default: "structured-gist"
+      repo:
+        description: "Project repository to check out (owner/name)"
+        default: "domattioli/structured-gist"
+      label:
+        description: "Run label (baseline marks the plot's baseline)"
+        default: ""
+      judge:
+        description: "jev or none"
+        default: "jev"
+      cap_usd:
+        description: "Total Jev spend cap in US dollars, across all runs (max 10)"
+        default: "10"
+permissions:
+  contents: read
+concurrency:
+  group: jev-live
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: python -m pip install pytest
+      - name: Restore spend ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+          restore-keys: jev-ledger-
+      - name: Restore project history
+        uses: actions/cache/restore@v4
+        with:
+          path: .jevin/projects
+          key: jevin-projects-${{ github.run_id }}
+          restore-keys: jevin-projects-
+      - name: Run project
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.JEV_API_KEY }}
+          PROJECT: ${{ inputs.project }}
+          LABEL: ${{ inputs.label }}
+          JUDGE: ${{ inputs.judge }}
+          CAP_USD: ${{ inputs.cap_usd }}
+        run: |
+          args=(project run "projects/$PROJECT/jevin.project.json" --workdir target --judge "$JUDGE" --cap-usd "$CAP_USD")
+          if [ -n "$LABEL" ]; then args+=(--label "$LABEL"); fi
+          set +e
+          node bin/jevin.js "${args[@]}" | tee run.log
+          code=${PIPESTATUS[0]}
+          node bin/jevin.js project plot "projects/$PROJECT/jevin.project.json" --workdir target
+          { echo '```'; cat run.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Save spend ledger
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .jevin/budget.json
+          key: jev-ledger-${{ github.run_id }}
+      - name: Save project history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .jevin/projects
+          key: jevin-projects-${{ github.run_id }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-${{ inputs.project }}-${{ github.run_id }}
+          path: |
+            .jevin/projects/${{ inputs.project }}/history.jsonl
+            .jevin/projects/${{ inputs.project }}/history.csv
+            .jevin/projects/${{ inputs.project }}/plot.svg
+            .jevin/projects/${{ inputs.project }}/judge.log.jsonl
+            .jevin/projects/${{ inputs.project }}/runs/
+            .jevin/budget.json
+          if-no-files-found: ignore
