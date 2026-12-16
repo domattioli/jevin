@@ -1,0 +1,23 @@
+{
+  "text": "Is this reply polite?",
+  "state": {
+    "reply": "Thanks for the update. I will send the file by noon."
+  },
+  "questions": {
+    "polite": {
+      "type": "noul",
+      "instructions": "Is `reply` polite?",
+      "criteria": {
+        "true": "The reply is polite.",
+        "false": "The reply is rude or curt."
+      },
+      "flip": {
+        "instructions": "Is `reply` rude or curt?",
+        "criteria": {
+          "true": "The reply is rude or curt.",
+          "false": "The reply is polite."
+        }
+      }
+    }
+  }
+}
