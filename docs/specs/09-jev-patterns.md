@@ -67,7 +67,16 @@ Live: one `patterns-live` run, all 4 patterns, under the shared $10 ledger. Resu
 
 ## Live results
 
-Pending the first `patterns-live` run.
+Run 49714214818, Dec 16 2026. Run spend $0.000556. Ledger after: $0.002631 of $10.
+
+| Pattern | Set | Result | Fallback | Latency / spend |
+|---|---|---|---|---|
+| Routing | 12 messages, 5 routes | 11/12 right, 1 misroute (r12: take-home eval harness went to dev_tooling, gold job_search). Keyword router alone: 11/12 | 0% | p50 83 ms, p95 169 ms, $0.000209 |
+| Verification | 6 claims on sg hook-fix-recap | 6/6 right. Unsupported claims: p 0.02, flip 0.93-0.95. Supported: p 0.97-0.99, flip 0.04-0.09 | 0 unsure | $0.000071 |
+| Extraction | 4 reply-by dates, 4 status values | 4/4 dates (incl. "no deadline" = none), 4/4 statuses (1 by rule) | 0% | $0.000122 |
+| Ranking | 12 CHILmesh issues | Top: #344 "element_quality ignores the 4th vertex of quads" (related, 0.66), then #335 (related, 0.39). 10 unrelated, 1 unsure. No gold labels yet | 1 unsure | $0.000153 |
+
+Reading: the eval sets are tiny and invented, so these numbers show the plumbing works, not the accuracy. r12 is a real ambiguity (job prep about a dev tool). Routing gained nothing over keywords on this set; a bigger, harder set is needed to show a gain.
 
 ## Open
 
