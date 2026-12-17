@@ -18,6 +18,7 @@
     "live:services": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/live-services.ts",
     "ask:jev": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ask-jev.ts",
     "ask:local": "bash scripts/ask-local.sh",
+    "bench:tier": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/tier-bench.ts",
     "ledger:sync": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ledger-sync.ts"
   },
   "dependencies": {

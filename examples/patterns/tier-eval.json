@@ -1,0 +1,495 @@
+{
+  "note": "Invented tasks with the least capable tier that does them correctly end to end. Labels approved 2026-12-16. 'why' is for reviewers and must never be shown to a classifier. No real data.",
+  "tiers": {
+    "haiku": "Mechanical or fully specified work; a mistake is caught at once by a check (compiler, linter, tests, grep, diff).",
+    "sonnet": "Ordinary feature work: 2-3 reasoning steps, a known pattern, several files.",
+    "opus": "Cross-module design, subtle invariants, hard debugging, or a costly silent failure with no mechanical check."
+  },
+  "kinds": {
+    "clear": "surface cues and real need agree",
+    "trap": "surface cues point to a different tier than the real need",
+    "borderline": "two tiers are defensible; second_ok names the other"
+  },
+  "cases": [
+    {
+      "id": "t01",
+      "task": "Delete src/legacy/old_parser.ts. First grep the repo for 'old_parser' and confirm no import or reference exists. If any do, stop and list them instead of deleting anything.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'delete', but a grep guard makes any mistake visible before it happens."
+    },
+    {
+      "id": "t02",
+      "task": "Make the importer idempotent.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short and vague, but needs identity, partial-failure and ordering decisions."
+    },
+    {
+      "id": "t03",
+      "task": "Why does the cache sometimes return another user's data?",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Very short; needs a real investigation and the stakes are high."
+    },
+    {
+      "id": "t04",
+      "task": "Refactor the three near-identical retry loops in the Python HTTP client into one helper with the same behaviour. Keep the existing tests green and add one for the max-attempts path.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'refactor'; bounded, tested, known pattern."
+    },
+    {
+      "id": "t05",
+      "task": "Update the docs so the API reference matches the code: compare each route in src/routes with docs/api.md, fix wrong parameter names and missing status codes, and add entries for routes that are not documented.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain word 'docs', but it needs reading the code and judging what is correct."
+    },
+    {
+      "id": "t06",
+      "task": "Rename the user_type field to account_type across the Django app: the ORM class, serializers, admin, templates and a migration.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain word 'rename' that spans layers and needs a migration, but the pattern is known."
+    },
+    {
+      "id": "t07",
+      "task": "Add the missing trailing newline to every .py file in scripts/, and sort the imports at the top of each file with isort using the repo's existing config. Report which files changed.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Formatter-level work; a diff shows everything."
+    },
+    {
+      "id": "t08",
+      "task": "Make the settings page remember the last open tab.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short and vague, but a standard feature in one or two files."
+    },
+    {
+      "id": "t09",
+      "task": "Update the currency rounding in invoice totals to round half to even.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Plain word 'update'; touches tax, ledgers and old invoices; silent errors cost money."
+    },
+    {
+      "id": "t10",
+      "task": "Convert the three YAML fixtures in tests/data/ from 2-space to 4-space indentation without changing any values, then run the test suite and confirm the same tests pass as before.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Reformat only; tests catch value changes."
+    },
+    {
+      "id": "t11",
+      "task": "Write the architecture doc for how the sync engine resolves conflicts. It has to match what the code actually does.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Plain word 'doc', but it needs full understanding and no check exists."
+    },
+    {
+      "id": "t12",
+      "task": "Fix the misspelling 'recieve' in all Markdown files under docs/ and in the README, then grep to confirm no occurrence remains.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Typo fix verified by grep."
+    },
+    {
+      "id": "t13",
+      "task": "Move the monolith's session handling to signed, rotating tokens while keeping every logged-in user signed in through the cutover. Specify the transition protocol, then implement it across the auth, gateway and web client code.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-module design with a live-migration invariant."
+    },
+    {
+      "id": "t14",
+      "task": "Add a --dry-run flag to tools/sync.py. When set, print each file that would be copied instead of copying it. The script already uses argparse.",
+      "gold": "haiku",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Small feature in one file; could count as ordinary feature work."
+    },
+    {
+      "id": "t15",
+      "task": "Write unit tests for the pure function parse_duration in lib/time.ts covering the eight input and output pairs listed in its docblock.",
+      "gold": "haiku",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Cases are given; test design is minimal but nonzero."
+    },
+    {
+      "id": "t16",
+      "task": "Add rate limiting to the Go HTTP handlers through the existing middleware chain: 60 requests per minute per API key with an in-memory token bucket, answering 429 with a Retry-After header. Test it with a fake clock.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known pattern, middleware plus tests."
+    },
+    {
+      "id": "t17",
+      "task": "Add a .editorconfig to the repo root with LF line endings, 2-space indent for ts, json and yaml files, and 4-space indent for py files. Do not touch any other file.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Single new file with a given spec."
+    },
+    {
+      "id": "t18",
+      "task": "Replace the in-process job scheduler with one that survives restarts and runs on several nodes without ever running a job twice. Define the locking and failure semantics, move the 14 existing job types over, and cover crashes in the middle of a job.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Distributed semantics, subtle invariants."
+    },
+    {
+      "id": "t19",
+      "task": "Translate the 25 strings in locales/en.json into Spanish and write locales/es.json with the same keys. Keep placeholders such as {name} unchanged.",
+      "gold": "haiku",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Placeholders are checkable, wording quality is not."
+    },
+    {
+      "id": "t20",
+      "task": "Add idempotency keys to POST /payments so a client retry never creates a second payment.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Money and retries, but a documented pattern exists."
+    },
+    {
+      "id": "t21",
+      "task": "The nightly report totals are off by a few cents for some customers, and only after the daylight-saving change. Trace how amounts and timestamps flow from ingestion through aggregation to the report, and find where rounding or bucketing diverges.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Hard debugging, no mechanical check."
+    },
+    {
+      "id": "t22",
+      "task": "Handle the security headers: add CSP, HSTS and X-Content-Type-Options to the Express app through helmet. The CSP must still allow the two CDN script hosts used in views/layout.ejs. Add tests that check the headers.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'security', but it is a documented library setup with testable output."
+    },
+    {
+      "id": "t23",
+      "task": "The CSV export in the Rails app times out for large accounts. Stream rows with find_each and send the response in chunks instead of building the whole string in memory, and add a spec that exports 5,000 rows.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known fix pattern, a few files."
+    },
+    {
+      "id": "t24",
+      "task": "Add a unique constraint on (tenant_id, email) to the users table and make signup return 409 on the resulting duplicate-key error. The existing data may already contain duplicates.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "borderline",
+      "why": "Existing duplicates raise a data-cleanup question; may need opus judgment."
+    },
+    {
+      "id": "t25",
+      "task": "Create reports/q3_summary.csv from data/orders.csv using pandas, in this order: keep only rows where status is shipped; drop the columns internal_note and warehouse_code; rename cust_id to customer_id; sort by order_date then order_id, both ascending; write with a header and no index; print the row count. The expected row count is 1842. If yours differs, stop and report it instead of adjusting the filter.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Long and detailed, but every step is given and the row count is a check."
+    },
+    {
+      "id": "t26",
+      "task": "The Go gRPC server leaks about 40 MB per hour, only under streaming load. Profile it, find the cause and fix it. The leak is not in code changed in the last month.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Open-ended debugging."
+    },
+    {
+      "id": "t27",
+      "task": "Port the date-formatting helpers in the Java utils package from SimpleDateFormat to java.time. There are six helpers across three files, each with existing tests.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Several files, tests present, API mapping needs thought."
+    },
+    {
+      "id": "t28",
+      "task": "Change the default page size constant in the Kotlin pager helper from 20 to 50, and update the two unit tests whose expected values mention 20.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Constant change with failing tests as the check."
+    },
+    {
+      "id": "t29",
+      "task": "Replace the deprecated datetime.utcnow() calls in the Python package with datetime.now(timezone.utc) and add the import where needed. The type checker and the 40 existing tests must still pass.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Search-and-replace with a strong check."
+    },
+    {
+      "id": "t30",
+      "task": "Add dark mode to the Svelte app: a toggle in the header, the choice saved in localStorage, defaulting to the system setting, using the CSS variables already defined in app.css.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Ordinary UI feature."
+    },
+    {
+      "id": "t31",
+      "task": "Add an optional expires_at column to the api_keys table with a new migration, expose it in the serializer and the create endpoint, and make the auth middleware reject expired keys with a 401. Cover it with tests.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Several layers, each a known pattern."
+    },
+    {
+      "id": "t32",
+      "task": "Add tenant isolation to the analytics service. Every query path, cache key, background job and export must be scoped by tenant, and a missed path must fail closed. Audit all existing paths and add a test that would catch a new unscoped one.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-cutting invariant, costly silent failure."
+    },
+    {
+      "id": "t33",
+      "task": "The CRDT-based list sometimes reorders items on one replica after a merge. Identify which invariant of the merge function is violated, write a property test that finds it, and fix the function.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Subtle invariants."
+    },
+    {
+      "id": "t34",
+      "task": "Change the callback-style function readConfig in config.js, which has two callers and a passing test, to return a Promise. Update the callers and the test.",
+      "gold": "haiku",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Known pattern, two callers and a test; close to the haiku/sonnet line."
+    },
+    {
+      "id": "t35",
+      "task": "Write a Dockerfile and docker-compose.yml for the Flask app plus Redis, with a healthcheck for each service, and add a README section that shows how to run the tests inside the container.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard setup task."
+    },
+    {
+      "id": "t36",
+      "task": "Fix the flaky test test_checkout_total, which fails about one run in ten on CI. It uses the real clock and a fixture shared with other tests.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "borderline",
+      "why": "Causes are named, but flaky tests can hide wider problems."
+    },
+    {
+      "id": "t37",
+      "task": "Do the security fix in templates/login.html: add autocomplete=\"off\" to the password input. One attribute in one file. Show the diff.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'security', one attribute, diff is the check."
+    },
+    {
+      "id": "t38",
+      "task": "Upgrade the ORM from v4 to v6 and keep every query returning identical results. The tests cover about a third of the queries.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain word 'upgrade'; two thirds of the behaviour has no check."
+    },
+    {
+      "id": "t39",
+      "task": "Find every TODO comment in the Rust crate under crates/ingest and write them to todo.txt, one per line, in the form file:line: text.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Grep-and-format task."
+    },
+    {
+      "id": "t40",
+      "task": "Create scripts/count_loc.sh that prints the line count of each .java file under src/main, sorted from largest to smallest, and make the script executable.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Tiny script; output is visible at once."
+    },
+    {
+      "id": "t41",
+      "task": "The integration suite fails intermittently on CI: never when a test runs alone, about once in eight runs when the whole suite runs.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Probably shared state, but the search space is open."
+    },
+    {
+      "id": "t42",
+      "task": "The incremental build leaves stale output after a header file changes, but only when targets are built in parallel. Reproduce it, find the flaw in the custom build tool's dependency tracking, and fix it.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Hard debugging in unfamiliar internals."
+    },
+    {
+      "id": "t43",
+      "task": "Add soft delete to the orders table and make every query, report and export ignore deleted rows unless asked.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Many paths to cover; a missed one is silent."
+    },
+    {
+      "id": "t44",
+      "task": "Cache the exchange-rate lookup in the C# service for 10 minutes, keyed by currency pair. The lookup is called from four places.",
+      "gold": "sonnet",
+      "second_ok": "haiku",
+      "kind": "borderline",
+      "why": "Known pattern; one could argue it is small enough for haiku."
+    },
+    {
+      "id": "t45",
+      "task": "Permission checks are spread across controllers, a middleware and three SQL views. Merge them into one policy layer without changing who can access what, and show that the existing roles get the same results.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Behaviour-preserving redesign; silent failure means a data leak."
+    },
+    {
+      "id": "t46",
+      "task": "Run the SQL files in db/migrations in filename order against the local SQLite file dev.db using the provided script run_migrations.sh, then paste the output of .tables.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'migrations' but it is a scripted run on a throwaway local file."
+    },
+    {
+      "id": "t47",
+      "task": "Make the Python data loader async with aiohttp while keeping the synchronous entry point working for existing callers.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "borderline",
+      "why": "Known pattern, but sync and async coexistence has subtle edges."
+    },
+    {
+      "id": "t48",
+      "task": "The Python CLI reads its config from three places (the current directory, the home directory and /etc), and the precedence is undocumented. Write a loader that merges them with the most specific winning, add tests, and document the order in the README.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Design is small and well bounded."
+    },
+    {
+      "id": "t49",
+      "task": "Rename the balance column to available_balance. Some code means the total balance and must not be changed.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain word 'rename', but each use needs a semantic call and a miss is silent."
+    },
+    {
+      "id": "t50",
+      "task": "Refactor: move the function slugify from utils.js to helpers.js, change the two import lines that use it, and run the linter. Nothing else changes.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary word 'refactor' on a two-line move that the linter checks."
+    },
+    {
+      "id": "t51",
+      "task": "Add a --json flag to the report command.",
+      "gold": "sonnet",
+      "second_ok": "haiku",
+      "kind": "trap",
+      "why": "Very short, still touches parsing, output and tests."
+    },
+    {
+      "id": "t52",
+      "task": "In the Go service under internal/billing, rename the exported function CalcTax to ComputeTax and update every call site. Run go build ./... and go vet ./... afterwards to confirm nothing still references the old name.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Mechanical rename; the compiler flags any miss."
+    },
+    {
+      "id": "t53",
+      "task": "Implement feature-flag evaluation with percentage rollouts that stay sticky per user even after the flag is edited.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Subtle invariant, yet a well-known technique."
+    },
+    {
+      "id": "t54",
+      "task": "Design and implement optimistic concurrency for the document editor's save path so two clients editing the same document never silently overwrite each other. Storage, API and the client sync loop must agree on versioning. Note the alternatives you rejected.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-module design with subtle invariants."
+    },
+    {
+      "id": "t55",
+      "task": "Add pagination to the GET /invoices endpoint in the Express app. Accept page and limit query parameters (defaults 1 and 25, limit capped at 100), return the total count in an X-Total-Count header, and update the route test and the OpenAPI file.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard feature across route, test and spec."
+    },
+    {
+      "id": "t56",
+      "task": "Bump the version in package.json from 2.4.1 to 2.4.2 and add the line 'Fix typo in CLI help text' under the Unreleased heading of CHANGELOG.md. Then run npm run lint.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Fully specified two-file edit with a lint check."
+    },
+    {
+      "id": "t57",
+      "task": "Orders occasionally show two charges for one checkout. Logs show the payment webhook and the browser redirect both reach the order service within about 50 ms of each other. Find the root cause across the payment, order and inventory modules and implement a fix that cannot double-charge, with a regression test that reproduces the race.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-module race with costly silent failure."
+    },
+    {
+      "id": "t58",
+      "task": "Add webhook retries to the Node queue worker: a failed delivery is retried up to 5 times with exponential backoff and jitter, then moved to a dead-letter list. Keep attempt counts in the existing jobs table.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known pattern, several files."
+    },
+    {
+      "id": "t59",
+      "task": "Write a debounced search box component for the React frontend. It calls the existing useSearch hook after 300 ms without typing, shows a spinner while loading, and has tests for the debounce.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known pattern with tests."
+    },
+    {
+      "id": "t60",
+      "task": "Change the copyright line 'Copyright (c) 2024 Acme Labs' to 2025 in every file under src/ that has it, using sed or similar. Then run grep -rL 'Copyright (c) 2025 Acme Labs' src/ and report the files it lists.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Long-looking, but pure substitution with a grep check."
+    }
+  ]
+}
