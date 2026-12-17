@@ -1,0 +1,156 @@
+// One yes/no question asked about many PubMed records. One Jev call per record.
+// The spec carries PubMed IDs only; titles and abstracts are fetched from PubMed at run time.
+import type { Questions } from "@typesafe-ai/sdk";
+import { Budget, BudgetExceeded, JEV_USD_PER_INPUT_TOKEN } from "../judge/budget.ts";
+import { SpecError } from "./spec.ts";
+import type { SystemOneClient } from "./run.ts";
+
+export interface BatchSpec {
+  pubmed_ids: string[];
+  /** The written rule Jev reads with every record. */
+  rule: string;
+  question: { instructions: string; criteria: { true: string; false: string } };
+  /** Spend limit for this batch alone, on top of the shared cap. */
+  max_usd: number;
+  model?: string;
+}
+
+export interface BatchRecord {
+  title: string;
+  abstract: string;
+}
+
+export interface BatchResult {
+  model: string;
+  /** Probability of yes, by PubMed ID. */
+  probabilities: Record<string, number>;
+  /** Records with no answer, with the reason. Never read as "no". */
+  failed: Record<string, string>;
+  no_abstract: string[];
+  calls: number;
+  inputTokens: number;
+  costUsd: number;
+  spentUsdTotal: number;
+}
+
+export const MAX_BATCH = 5000;
+
+export function isBatch(raw: unknown): boolean {
+  return !!raw && typeof raw === "object" && "pubmed_ids" in raw;
+}
+
+export function validateBatch(raw: unknown): BatchSpec {
+  const s = raw as Partial<BatchSpec>;
+  const ids = s.pubmed_ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH) throw new SpecError(`pubmed_ids needs 1 to ${MAX_BATCH} entries`);
+  if (ids.some((i) => typeof i !== "string" || !/^\d{1,9}$/.test(i))) throw new SpecError("pubmed_ids must be strings of digits");
+  if (new Set(ids).size !== ids.length) throw new SpecError("pubmed_ids has duplicates");
+  if (typeof s.rule !== "string" || !s.rule.trim()) throw new SpecError("rule is required");
+  if (!s.question?.instructions?.trim() || !s.question.criteria?.true || !s.question.criteria?.false)
+    throw new SpecError("question needs instructions and both criteria");
+  if (typeof s.max_usd !== "number" || !(s.max_usd > 0 && s.max_usd <= 1)) throw new SpecError("max_usd must be over 0 and at most 1");
+  return s as BatchSpec;
+}
+
+function clean(s: string): string {
+  const named: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+  return s
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|amp));/gi, (_, d, h, n) =>
+      d ? String.fromCodePoint(Number(d)) : h ? String.fromCodePoint(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parsePubmed(xml: string): Record<string, BatchRecord> {
+  const out: Record<string, BatchRecord> = {};
+  for (const [a] of xml.matchAll(/<PubmedArticle>[\s\S]*?<\/PubmedArticle>/g)) {
+    const id = /<PMID[^>]*>(\d+)<\/PMID>/.exec(a)?.[1];
+    if (!id) continue;
+    const title = clean(/<ArticleTitle[^>]*>([\s\S]*?)<\/ArticleTitle>/.exec(a)?.[1] ?? "");
+    const main = /<Abstract>([\s\S]*?)<\/Abstract>/.exec(a)?.[1] ?? "";
+    const abstract = [...main.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)].map((m) => clean(m[1] ?? "")).join(" ").trim();
+    out[id] = { title, abstract };
+  }
+  return out;
+}
+
+export async function fetchPubmed(ids: string[], get: typeof fetch = fetch, pauseMs = 400): Promise<Record<string, BatchRecord>> {
+  const out: Record<string, BatchRecord> = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const body = new URLSearchParams({ db: "pubmed", retmode: "xml", id: ids.slice(i, i + 200).join(",") });
+    for (let t = 1; ; t++) {
+      const r = await get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi", { method: "POST", body }).catch(() => undefined);
+      if (r?.ok) {
+        Object.assign(out, parsePubmed(await r.text()));
+        break;
+      }
+      if (t === 4) throw new Error(`PubMed fetch failed (${r?.status ?? "no reply"})`);
+      await new Promise((f) => setTimeout(f, pauseMs * 5 * t));
+    }
+    await new Promise((f) => setTimeout(f, pauseMs));
+  }
+  return out;
+}
+
+export async function runBatch(
+  client: SystemOneClient,
+  spec: BatchSpec,
+  records: Record<string, BatchRecord>,
+  budget: Budget,
+  opts: { workers?: number; retryMs?: number } = {},
+): Promise<BatchResult> {
+  const res: BatchResult = { model: "", probabilities: {}, failed: {}, no_abstract: [], calls: 0, inputTokens: 0, costUsd: 0, spentUsdTotal: 0 };
+  const queue = [...spec.pubmed_ids];
+  let stop: string | undefined;
+  const work = async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+      const rec = records[id];
+      if (stop || !rec?.title) {
+        res.failed[id] = stop ?? "not returned by PubMed";
+        continue;
+      }
+      if (!rec.abstract) res.no_abstract.push(id);
+      const questions: Questions = { qualifies: { type: "noul", ...spec.question } };
+      const request = {
+        state: { rule: spec.rule, record: `Title: ${rec.title} Abstract: ${rec.abstract || "(none)"}` },
+        questions,
+        ...(spec.model ? { model: spec.model } : {}),
+      };
+      const est = Budget.estimateTokens(request);
+      try {
+        budget.check(est);
+        if (res.costUsd + est * JEV_USD_PER_INPUT_TOKEN > spec.max_usd) throw new BudgetExceeded("batch limit reached");
+      } catch (e) {
+        stop = (e as Error).message;
+        res.failed[id] = stop;
+        continue;
+      }
+      for (let t = 1; ; t++) {
+        try {
+          const r = await client.systemOne(request);
+          const tokens = r.usage.input_tokens ?? est;
+          budget.record(tokens);
+          res.calls++;
+          res.inputTokens += tokens;
+          res.costUsd += tokens * JEV_USD_PER_INPUT_TOKEN;
+          res.model = r.model;
+          const a = r.answers.qualifies as { type?: string; noul?: number } | undefined;
+          if (a?.type === "noul" && typeof a.noul === "number") res.probabilities[id] = a.noul;
+          else res.failed[id] = "no yes/no answer";
+          break;
+        } catch (e) {
+          if (t === 4) {
+            res.failed[id] = `call failed: ${(e as Error).message}`.slice(0, 200);
+            break;
+          }
+          await new Promise((f) => setTimeout(f, (opts.retryMs ?? 1500) * t));
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: opts.workers ?? 8 }, work));
+  res.spentUsdTotal = budget.ledger.spentUsd;
+  return res;
+}
