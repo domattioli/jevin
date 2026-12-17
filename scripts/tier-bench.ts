@@ -1,5 +1,6 @@
 // Score three tier classifiers (Jev, Claude Haiku, keyword rules) on examples/patterns/tier-eval.json.
-// Usage: npm run bench:tier -- [--arms jev,haiku,rules] [--limit N] [--report]
+// Usage: npm run bench:tier -- [--arms jev,haiku,rules] [--limit N] [--report] [--unsure-rule] [--eval FILE] [--out DIR] [--ledger FILE]
+// --unsure-rule also scores Jev with "top probability below 0.6: one tier up" against Haiku as it is. Use a separate --out per task file.
 // Rows go to .jevin/tier-bench/<arm>.jsonl right after each call. Reruns skip answered ids and retry errors.
 // --report renders from saved rows only and makes no calls. Jev needs TYPESAFE_API_KEY and the shared ledger.
 import fs from "node:fs";
@@ -14,10 +15,11 @@ import {
 } from "../src/bench/tier.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
-const outDir = path.join(root, ".jevin", "tier-bench");
-const ledgerFile = path.join(root, ".jevin", "budget.json");
 const args = process.argv.slice(2);
 const opt = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const evalFile = path.resolve(root, opt("--eval") ?? path.join("examples", "patterns", "tier-eval.json"));
+const outDir = path.resolve(root, opt("--out") ?? path.join(".jevin", "tier-bench"));
+const ledgerFile = path.resolve(root, opt("--ledger") ?? path.join(".jevin", "budget.json"));
 
 const armsArg = opt("--arms") ?? "jev,haiku,rules";
 const arms = armsArg.split(",").map((a) => a.trim()).filter(Boolean) as Arm[];
@@ -31,7 +33,7 @@ function die(msg: string): never {
   process.exit(2);
 }
 
-const evalData: TierEval = parseEval(JSON.parse(fs.readFileSync(path.join(root, "examples", "patterns", "tier-eval.json"), "utf8")));
+const evalData: TierEval = parseEval(JSON.parse(fs.readFileSync(evalFile, "utf8")));
 
 function loadRows(arm: Arm): BenchRow[] {
   const f = path.join(outDir, `${arm}.jsonl`);
@@ -47,7 +49,7 @@ function report(): void {
   const byArm: Partial<Record<Arm, BenchRow[]>> = {};
   for (const a of ARMS) if (arms.includes(a) || args.includes("--report")) byArm[a] = loadRows(a);
   const shown = Object.fromEntries(Object.entries(byArm).filter(([, r]) => (r as BenchRow[]).length > 0));
-  console.log(renderReport(evalData.cases, shown));
+  console.log(renderReport(evalData.cases, shown, { unsureRule: args.includes("--unsure-rule") }));
 }
 
 async function runRules(todo: TierCase[]): Promise<void> {

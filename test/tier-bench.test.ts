@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  compareArms, haikuPrompt, jevRequest, keywordRule, parseCliOutput, parseEval, parseProbs, passMark, pendingCases, renderReport, scoreArm, wilson,
+  applyUnsureRule, compareArms, haikuPrompt, jevRequest, keywordRule, parseCliOutput, parseEval, parseProbs, passMark, pendingCases, renderReport, scoreArm, wilson,
   type BenchRow, type Tier, type TierCase,
 } from "../src/bench/tier.ts";
 
@@ -142,4 +142,21 @@ test("renderReport shows the sections and INCOMPLETE", () => {
     haiku: [{ arm: "haiku", id: "a", at: "t", error: "bad json" }],
   });
   for (const s of ["## rules", "## jev", "## haiku", "Confusion", "Calibration", "Brier", "Cutoff rule", "Wilson", "Jev vs Haiku", "Pass mark", "INCOMPLETE", "errors 1 (a)"]) assert.ok(md.includes(s), s);
+});
+
+test("unsure rule: below 0.6 goes one tier up, opus stays, 0.6 stays; the report scores it against plain Haiku", () => {
+  const cases = [mk("a", "sonnet"), mk("b", "sonnet"), mk("c", "opus")];
+  const j = [
+    row("jev", "a", "haiku", { confidence: 0.59, probs: probs(0.59, 0.4, 0.01), usd: 0.0001 }),
+    row("jev", "b", "sonnet", { confidence: 0.6, probs: probs(0.2, 0.6, 0.2), usd: 0.0001 }),
+    row("jev", "c", "opus", { confidence: 0.4, probs: probs(0.3, 0.3, 0.4), usd: 0.0001 }),
+  ];
+  assert.deepEqual(applyUnsureRule(j).map((r) => r.pick), ["sonnet", "sonnet", "opus"]);
+  assert.equal(j[0].pick, "haiku");
+  const hk = cases.map((c) => row("haiku", c.id, c.gold, { confidence: 0.9, probs: probs(0.05, 0.9, 0.05), usd: 0.003, latencyMs: 2000 }));
+  const md = renderReport(cases, { jev: j, haiku: hk }, { unsureRule: true });
+  const [plain, ruled] = md.split("## Pass mark (fixed in advance): Jev with the rule");
+  assert.match(plain, /Overall: FAIL/);
+  assert.match(ruled, /Overall: PASS/);
+  assert.ok(!renderReport(cases, { jev: j, haiku: hk }).includes("with the rule"));
 });
