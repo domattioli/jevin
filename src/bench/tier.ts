@@ -118,9 +118,9 @@ export interface TierProbs {
   confidence: number;
 }
 
-/** Strict: one JSON object, exactly the three tier keys, numbers in [0,1], sum 1 (within 0.02), a single top tier.
+/** Strict: one JSON object, exactly the given keys, numbers in [0,1], sum 1 (within 0.02), a single top key.
  *  One wrapping code fence is stripped as formatting; anything else is an error. */
-export function parseProbs(text: string): TierProbs {
+export function parseProbsKeys<K extends string>(text: string, keys: readonly K[]): { probs: Record<K, number>; pick: K; confidence: number } {
   let s = text.trim();
   const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(s);
   if (fence) s = fence[1].trim();
@@ -131,20 +131,25 @@ export function parseProbs(text: string): TierProbs {
     throw new Error("reply is not a JSON object");
   }
   if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("reply is not a JSON object");
-  const keys = Object.keys(o).sort();
-  if (keys.join(",") !== [...TIERS].sort().join(",")) throw new Error(`reply keys must be exactly ${TIERS.join(", ")}`);
-  const probs = {} as Record<Tier, number>;
-  for (const t of TIERS) {
+  const found = Object.keys(o).sort();
+  if (found.join(",") !== [...keys].sort().join(",")) throw new Error(`reply keys must be exactly ${keys.join(", ")}`);
+  const probs = {} as Record<K, number>;
+  for (const t of keys) {
     const v = (o as Record<string, unknown>)[t];
     if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 1) throw new Error(`probability for ${t} is not a number in [0,1]`);
     probs[t] = v;
   }
-  const sum = TIERS.reduce((a, t) => a + probs[t], 0);
+  const sum = keys.reduce((a, t) => a + probs[t], 0);
   if (Math.abs(sum - 1) > 0.02) throw new Error(`probabilities sum to ${sum}, not 1`);
-  const top = Math.max(...TIERS.map((t) => probs[t]));
-  const tops = TIERS.filter((t) => Math.abs(probs[t] - top) < 1e-9);
+  const top = Math.max(...keys.map((t) => probs[t]));
+  const tops = keys.filter((t) => Math.abs(probs[t] - top) < 1e-9);
   if (tops.length !== 1) throw new Error("tie for the top tier");
   return { probs, pick: tops[0], confidence: top };
+}
+
+/** Strict parse for the three tier keys. */
+export function parseProbs(text: string): TierProbs {
+  return parseProbsKeys(text, TIERS);
 }
 
 export interface CliResult {
