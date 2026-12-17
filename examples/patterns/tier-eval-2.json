@@ -1,0 +1,975 @@
+{
+  "note": "Second set: 120 invented tasks for the unsure-rule test (docs/tier-unsure-plan.md). Written by Sonnet, labelled blind by Opus; sol settled 11 disagreements. Labels fixed before any classifier call.",
+  "kinds": {
+    "clear": "surface cues and real need agree",
+    "trap": "surface cues point to a different tier than the real need",
+    "borderline": "two tiers are defensible; second_ok names the other"
+  },
+  "tiers": {
+    "haiku": "Mechanical or fully specified work; a mistake is caught at once by a check (compiler, linter, tests, grep, diff).",
+    "sonnet": "Ordinary feature work: 2-3 reasoning steps, a known pattern, several files.",
+    "opus": "Cross-module design, subtle invariants, hard debugging, or a costly silent failure with no mechanical check."
+  },
+  "cases": [
+    {
+      "id": "u001",
+      "task": "Merge the two user tables.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; ID collisions, duplicates, foreign keys."
+    },
+    {
+      "id": "u002",
+      "task": "Change the string 'WARN' to 'WARNING' at the 12 logging call sites that grep finds under app/logging/, then run the tests in that folder.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Grep-bounded replace with tests."
+    },
+    {
+      "id": "u003",
+      "task": "Sort the keys of config/colors.json alphabetically using jq -S and write the result back to the same file.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Single jq command, trivial to check."
+    },
+    {
+      "id": "u004",
+      "task": "Add keyboard shortcuts to the Svelte inbox list: j and k to move, Enter to open, / to focus search, and a help overlay opened with ?.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "UI feature, one component area."
+    },
+    {
+      "id": "u005",
+      "task": "Add a nightly job that deletes sessions older than 30 days through the existing task runner.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Small but touches data deletion (haiku defensible)."
+    },
+    {
+      "id": "u006",
+      "task": "Add row-level encryption with key rotation for the PII columns without downtime, across ORM models, migrations, backup scripts and the search indexer.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-module, silent failure risk."
+    },
+    {
+      "id": "u007",
+      "task": "After network blips the Elixir cluster splits, both halves accept writes, and data diverges on rejoin. Design and implement the recovery.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Distributed consistency."
+    },
+    {
+      "id": "u008",
+      "task": "Add an audit log of changes to the customers table recording who changed what, written by triggers or application hooks, with a page for admins to browse it.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Audit design (sonnet defensible)."
+    },
+    {
+      "id": "u009",
+      "task": "Add full-text search over notes with ranking in Postgres, including the migration, with stemming for English and Spanish.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "borderline",
+      "why": "Known feature; ranking/config subtle (sonnet defensible)."
+    },
+    {
+      "id": "u010",
+      "task": "Make the timestamps UTC everywhere.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; stored data, DST, mixed readers."
+    },
+    {
+      "id": "u011",
+      "task": "Implement a saga for booking flight, hotel and car with compensation, where any step may time out after actually succeeding.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Failure semantics design."
+    },
+    {
+      "id": "u012",
+      "task": "Convert the table in docs/limits.md into docs/limits.csv, keeping the header row and all data rows in the same order.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Format conversion, easy to compare."
+    },
+    {
+      "id": "u013",
+      "task": "Add end-to-end tracing across the Java gateway, Python workers and Node frontend so sampling decisions stay consistent across async hops and queues.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-system design."
+    },
+    {
+      "id": "u014",
+      "task": "Build a sortable, paginated users table component in Vue backed by the existing /api/users endpoint, which already accepts page and sort parameters.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Ordinary UI feature."
+    },
+    {
+      "id": "u015",
+      "task": "Re-architect the constants: move MAX_RETRY, BACKOFF_MS and JITTER from config.py into a new constants.py with identical values and update the three imports.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Big verb; three moves, grep and tests catch slips."
+    },
+    {
+      "id": "u016",
+      "task": "Carefully and securely drop the table tmp_import_scratch from the throwaway local SQLite file test.db with DROP TABLE IF EXISTS, then run .tables to confirm it is gone.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary 'drop' but disposable file, exact command, confirmed."
+    },
+    {
+      "id": "u017",
+      "task": "Drop the unused index on the orders table.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "trap",
+      "why": "Short; 'unused' claim is unverified, rare queries."
+    },
+    {
+      "id": "u018",
+      "task": "Urgent fix before release: the login form label in web/login.html says 'Pasword'; correct it to 'Password'.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Urgency wording; one-word typo."
+    },
+    {
+      "id": "u019",
+      "task": "Include the notes column in the CSV export and keep the existing column order stable for current consumers.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain; touches serializer and tests."
+    },
+    {
+      "id": "u020",
+      "task": "Add undo and redo to the collaborative whiteboard so undoing your own change never removes other users' later edits to the same shape.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Collaborative semantics."
+    },
+    {
+      "id": "u021",
+      "task": "Add email verification to the Laravel signup flow: store a token, send it with the existing Mailable pattern, add a /verify/{token} route and block login until the address is verified.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard feature across several files."
+    },
+    {
+      "id": "u022",
+      "task": "Write a GitHub Actions workflow for the monorepo that builds and tests only packages changed in a pull request, with a dependency cache.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Common CI pattern."
+    },
+    {
+      "id": "u023",
+      "task": "Memory in the Python worker grows steadily over several days and tracemalloc shows nothing useful. Find the cause and fix it.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Hard debugging."
+    },
+    {
+      "id": "u024",
+      "task": "Optimize the orders lookups by adding this exact statement to db/indexes.sql: CREATE INDEX idx_orders_created ON orders(created_at);",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "'Optimize' wording; statement supplied."
+    },
+    {
+      "id": "u025",
+      "task": "Make deleting a project recoverable for 30 days.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Short; cascades, uniqueness, quotas, purge."
+    },
+    {
+      "id": "u026",
+      "task": "In lib/range.py the loop `for i in range(start, end)` must include end; change it to range(start, end + 1) and run test_range.py.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Exact fix given, test confirms."
+    },
+    {
+      "id": "u027",
+      "task": "Completely restructure the Django settings: split settings.py into base, dev and prod modules and choose between them with an environment variable in manage.py and wsgi.py.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Big wording; standard layout."
+    },
+    {
+      "id": "u028",
+      "task": "The rate limiter lets through double the limit at window boundaries, and up to ten times across three nodes. Redesign it with a documented error bound.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Distributed algorithm."
+    },
+    {
+      "id": "u029",
+      "task": "Write the ten most frequent lowercase words in README.md, with counts, into words.txt using a sort and uniq pipeline.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard shell pipeline, output inspectable."
+    },
+    {
+      "id": "u030",
+      "task": "Write a retry decorator with exponential backoff and jitter for the Python SDK, apply it to the three network methods, and test it with a fake clock.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known pattern, a few files."
+    },
+    {
+      "id": "u031",
+      "task": "Add a rewrite rule to the in-house SQL optimizer that pushes filters below joins without changing NULL behaviour for outer joins.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Subtle semantics."
+    },
+    {
+      "id": "u032",
+      "task": "Perform a security audit: run npm audit --json > audit.json and report only the counts of high and critical findings using jq. Change nothing else.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Audit wording; one command and a count."
+    },
+    {
+      "id": "u033",
+      "task": "Add a delete button to each row of the todo list.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain wording; needs UI, handler and endpoint."
+    },
+    {
+      "id": "u034",
+      "task": "Replace the polling inventory sync between the warehouse service and the storefront with an event-driven design that never oversells and recovers from dropped events. Specify it, then implement it in both services.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Cross-service design with consistency invariant."
+    },
+    {
+      "id": "u035",
+      "task": "Replace the literal \"v1\" in the six route paths of api/routes.js with the API_PREFIX constant defined at the top of the same file.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Six literal swaps, visible."
+    },
+    {
+      "id": "u036",
+      "task": "Put the new billing page behind a feature flag across route, navigation and API.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Several layers; leak risk (opus defensible)."
+    },
+    {
+      "id": "u037",
+      "task": "Run ruff with only rule F401 and --fix over src/api/*.py, then report which files were modified.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Linter does the work."
+    },
+    {
+      "id": "u038",
+      "task": "Change TIMEOUT_MS in config/net.ts from 5000 to 8000, then run tsc --noEmit to confirm it still compiles.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Constant change with compiler check."
+    },
+    {
+      "id": "u039",
+      "task": "Overhaul password storage: move new signups from SHA-256 to bcrypt, keep old hashes verifiable and upgrade each one on that user's next successful login.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Security wording; known rehash-on-login pattern."
+    },
+    {
+      "id": "u040",
+      "task": "Make the websocket client reconnect with exponential backoff and re-subscribe to its channels.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Known pattern with ordering edge cases (opus defensible)."
+    },
+    {
+      "id": "u041",
+      "task": "Fix the performance disaster on the product list page: the Rails view makes one query per row. Eager load the associations and add a test that asserts the query count.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Dramatic wording; known N+1 fix."
+    },
+    {
+      "id": "u042",
+      "task": "Make the signup form validate the phone number.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain wording; format choice, messages, tests."
+    },
+    {
+      "id": "u043",
+      "task": "Add GET /cities?prefix= to the Spring Boot app returning up to 10 case-insensitive matches from the cities table, with a supporting index and a MockMvc test.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Typical endpoint plus test."
+    },
+    {
+      "id": "u044",
+      "task": "Add avatar upload to POST /avatars in the Express app: accept PNG or JPEG up to 2 MB with multer, store under a random name, save the path on the user and return 400 for bad types.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Common upload pattern."
+    },
+    {
+      "id": "u045",
+      "task": "Write a jq filter that turns the array in events.json into CSV with columns id, type and ts.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "One filter; needs small care (sonnet defensible)."
+    },
+    {
+      "id": "u046",
+      "task": "Rework the permission model so groups can nest and deny rules override allow rules, and demonstrate that every existing user keeps exactly the effective access they have now.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Needs proof of an invariant."
+    },
+    {
+      "id": "u047",
+      "task": "Create db/changes/0042_add_archived.sql containing exactly: ALTER TABLE notes ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE;",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Exact content supplied."
+    },
+    {
+      "id": "u048",
+      "task": "Write chunked(items, n) in Python that yields lists of size n, with a docstring and pytest cases for 0, 5 and 6 items with n=3.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Small function plus tests (sonnet defensible)."
+    },
+    {
+      "id": "u049",
+      "task": "The C++ simulation gives different results on different machines for the same seed. Find every source of nondeterminism and make runs bit-identical.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Deep investigation."
+    },
+    {
+      "id": "u050",
+      "task": "Add a password reset flow to the Django app using the built-in token generator: request form, email, confirm form, templates and tests.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Framework-standard flow."
+    },
+    {
+      "id": "u051",
+      "task": "Securely encode samples/logo.png into samples/logo.b64 using the base64 command, then verify with cmp that decoding gives identical bytes.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "'Securely encode' wording; round-trip check."
+    },
+    {
+      "id": "u052",
+      "task": "Design and implement multi-region failover for the session store so losing a region neither logs users out nor revives revoked sessions.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Distributed invariant."
+    },
+    {
+      "id": "u053",
+      "task": "Move the Python service's secret loading from environment variables to a config file with environment overrides; six modules read settings today.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Config refactor (opus defensible)."
+    },
+    {
+      "id": "u054",
+      "task": "Create scripts/biggest.sh that prints the five largest files under ./build using du and sort, and make it executable.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Fully specified shell script, output visible at once."
+    },
+    {
+      "id": "u055",
+      "task": "Convert the Footer class component in src/Footer.jsx to a function component; it has no state and a single prop.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Mechanical conversion (sonnet defensible)."
+    },
+    {
+      "id": "u056",
+      "task": "Replace the two moment.js calls in formatDate.js with Intl.DateTimeFormat so output stays DD/MM/YYYY.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Two calls, but format details (sonnet defensible)."
+    },
+    {
+      "id": "u057",
+      "task": "Build a notification list for the Android app: a Room table, a DAO, a ViewModel exposing Flow, and a RecyclerView with mark-as-read.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard Android stack."
+    },
+    {
+      "id": "u058",
+      "task": "Speed up the nightly balance job by batching the updates; it touches one account at a time today and other services read those balances while it runs.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain optimization; transactional visibility hazards."
+    },
+    {
+      "id": "u059",
+      "task": "Make the report page's CSV export respect the filters currently applied on screen.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Plumbing filters (haiku defensible)."
+    },
+    {
+      "id": "u060",
+      "task": "Add response models and examples to the eight endpoints in routers/orders.py of the FastAPI app, plus a test that the generated OpenAPI schema validates.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Framework feature, several endpoints."
+    },
+    {
+      "id": "u061",
+      "task": "Make the file upload resumable.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; chunk integrity, concurrency, cleanup."
+    },
+    {
+      "id": "u062",
+      "task": "Deploy the documentation: run ./scripts/deploy_docs.sh --dry-run and paste its output without running it for real.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "'Deploy' wording but dry run only."
+    },
+    {
+      "id": "u063",
+      "task": "The search index rebuild sometimes drops documents updated while it runs. Redesign the rebuild so no update is lost and state the invariant it relies on.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Race and invariant design."
+    },
+    {
+      "id": "u064",
+      "task": "Add a plugin system to the CLI where third-party packages register commands through entry points, with version compatibility checks.",
+      "gold": "sonnet",
+      "second_ok": "opus",
+      "kind": "borderline",
+      "why": "API design (sonnet defensible)."
+    },
+    {
+      "id": "u065",
+      "task": "Add CSV import to the Rails admin page: upload, validate each row, show a per-row error table and insert the valid rows in one transaction.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Ordinary feature, several layers."
+    },
+    {
+      "id": "u066",
+      "task": "Add TOTP two-factor login with recovery codes, required for admins, in the existing login flow.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Security flow (sonnet defensible)."
+    },
+    {
+      "id": "u067",
+      "task": "Add a worker pool to the Go batch tool: --workers flag defaulting to 4, collect errors, and keep output in input order.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Concurrency wording; common pattern."
+    },
+    {
+      "id": "u068",
+      "task": "Add a read replica to the Django app: reads go to the replica except right after a write by the same user.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Routing with lag semantics (sonnet defensible)."
+    },
+    {
+      "id": "u069",
+      "task": "Add pricing tiers with proration when users change plans in the middle of a billing cycle.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Money edge cases (sonnet defensible)."
+    },
+    {
+      "id": "u070",
+      "task": "Replace the hand-written debounce in three files with lodash.debounce; one call site relies on `this` binding.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Swap with one catch (haiku defensible)."
+    },
+    {
+      "id": "u071",
+      "task": "Run the report in parallel to speed it up.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Short; ordering and shared-state hazards."
+    },
+    {
+      "id": "u072",
+      "task": "In the Ruby gem's lib/ folder, remove the second of any duplicated `require 'json'` line within the same file, and list the files you changed.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Mechanical dedupe; grep verifies."
+    },
+    {
+      "id": "u073",
+      "task": "Write a Terraform module for an S3 bucket with versioning, server-side encryption and a lifecycle rule moving objects to Glacier after 90 days, with variables, outputs and a usage example.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known infrastructure pattern."
+    },
+    {
+      "id": "u074",
+      "task": "Add type hints to the six functions in utils/text.py; strict mypy already runs in CI.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Checker catches errors (sonnet defensible)."
+    },
+    {
+      "id": "u075",
+      "task": "The end-to-end test fails when two runs share a database; it looks like test ordering and leftover rows. Find the cause and fix it.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "borderline",
+      "why": "Debugging, small scope (sonnet defensible)."
+    },
+    {
+      "id": "u076",
+      "task": "Add a loading spinner while the dashboard data loads, and an error message if loading fails.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain; state handling across components."
+    },
+    {
+      "id": "u077",
+      "task": "Let users change their email address.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Short; identity, verification, account takeover."
+    },
+    {
+      "id": "u078",
+      "task": "The Rust async server deadlocks about once a week under load with no panic and idle threads. Diagnose and fix it.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Hard rare concurrency bug."
+    },
+    {
+      "id": "u079",
+      "task": "Design the schema and API for multi-currency ledgers so balances stay exact when exchange rates are corrected retroactively.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Financial invariants."
+    },
+    {
+      "id": "u080",
+      "task": "Update the Postgres image tag in docker-compose.yml from 14.9 to 14.11 in all three places and run docker compose config to confirm it parses.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Literal replace with parse check."
+    },
+    {
+      "id": "u081",
+      "task": "Let two admins edit the same page at once.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; concurrent edit conflicts."
+    },
+    {
+      "id": "u082",
+      "task": "Implement garbage collection for the content-addressed blob store so concurrent uploads of identical content never lose a blob that is still referenced.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Race-sensitive correctness."
+    },
+    {
+      "id": "u083",
+      "task": "Add a dropdown above the orders table that filters by status and remembers the choice in the URL.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Plain; known UI pattern."
+    },
+    {
+      "id": "u084",
+      "task": "Add a Makefile target lint that runs `eslint src --max-warnings 0` and a target fmt that runs `prettier --write src`.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Two exact lines given."
+    },
+    {
+      "id": "u085",
+      "task": "The Kafka consumer sometimes handles a message twice after a rebalance and the ledger double-posts. Find every code path that allows it and make the pipeline exactly-once in effect.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Subtle delivery semantics, costly failure."
+    },
+    {
+      "id": "u086",
+      "task": "Add a units module with twelve conversions between metric and imperial and a test per conversion.",
+      "gold": "sonnet",
+      "second_ok": "haiku",
+      "kind": "borderline",
+      "why": "Spec-light but mechanical (haiku defensible)."
+    },
+    {
+      "id": "u087",
+      "task": "Write a Python script that reads every CSV in data/raw, snake_cases the column names, drops duplicate rows and writes one Parquet file per input. Add tests with two small fixtures.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Typical data script with tests."
+    },
+    {
+      "id": "u088",
+      "task": "Migrate CI to the newest interpreter: in .github/workflows/test.yml change python-version \"3.9\" to \"3.12\"; it occurs once.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "'Migrate' wording; single literal change."
+    },
+    {
+      "id": "u089",
+      "task": "Wipe the generated build directory: run rm -rf ./build (it is git-ignored and rebuilt by make), then run make and confirm exit code 0.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Scary rm, regenerated and checked."
+    },
+    {
+      "id": "u090",
+      "task": "Parallelize the checks: run tests/a_test.py through tests/d_test.py with xargs -P 4 and report which ones failed.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "'Parallelize' wording; one command."
+    },
+    {
+      "id": "u091",
+      "task": "Add a --verbose flag to bin/backup.sh that runs set -x when passed.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Tiny script flag; some judgment on arg parsing (sonnet defensible)."
+    },
+    {
+      "id": "u092",
+      "task": "Add \"private\": true to packages/ui/package.json, then run npm pkg get private in that folder and confirm it prints true.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "One-key edit; the printed value confirms it."
+    },
+    {
+      "id": "u093",
+      "task": "Add JSON structured logging to the Flask app, with request-ID middleware that puts the ID in every log line and in a response header.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard middleware."
+    },
+    {
+      "id": "u094",
+      "task": "The report export loads everything and sorts in memory, so a 5 GB export runs out of memory. Make it stream.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Streaming with sort constraint (sonnet defensible)."
+    },
+    {
+      "id": "u095",
+      "task": "Create an empty __init__.py in every directory under tests/ that lacks one, and list the files you created.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Mechanical file creation."
+    },
+    {
+      "id": "u096",
+      "task": "A Go service returns stale configuration for several minutes after a deploy, in one zone only. Trace the config watcher, the cache layer and the load balancer health checks, and fix it.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Multi-component diagnosis."
+    },
+    {
+      "id": "u097",
+      "task": "Make the mobile app's offline edit queue merge cleanly with server changes after a week offline, including deletes and re-creation of the same record.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Conflict resolution design."
+    },
+    {
+      "id": "u098",
+      "task": "Write the regular expression for the letter v, digits, a dot, digits (like v2.10) and print which of the six lines in tests/samples.txt it matches.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Regex wording; fully specified and printed."
+    },
+    {
+      "id": "u099",
+      "task": "Add a cache to the pricing endpoint.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; invalidation and stale-price risk."
+    },
+    {
+      "id": "u100",
+      "task": "Add a GitHub Actions workflow that runs npm test on pull requests using Node 20.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Boilerplate YAML (sonnet defensible)."
+    },
+    {
+      "id": "u101",
+      "task": "Show the user's avatar in the navbar.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; fallback and data plumbing needed."
+    },
+    {
+      "id": "u102",
+      "task": "Train a text classifier for support tickets with a scikit-learn pipeline (TF-IDF and logistic regression), save it with joblib, add a predict CLI and report accuracy on the provided split.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "ML wording; standard recipe."
+    },
+    {
+      "id": "u103",
+      "task": "Write a Playwright end-to-end test for the demo shop's checkout happy path using page objects in the style of the existing login test.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Follows an existing pattern."
+    },
+    {
+      "id": "u104",
+      "task": "Build a real-time chat room in the existing Socket.IO server: join, leave and message broadcast events, plus a small client hook.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Sounds advanced; well-trodden."
+    },
+    {
+      "id": "u105",
+      "task": "Add cursor-based pagination to the posts query in the Node GraphQL server, reusing the connection helper already used for comments.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Reuse existing helper."
+    },
+    {
+      "id": "u106",
+      "task": "Prepend the three-line text in docs/header.txt to each .go file in cmd/ that does not already start with it.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Scripted header insertion; diff verifies."
+    },
+    {
+      "id": "u107",
+      "task": "Make the nightly cron job safe to run twice.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Short; overlap, partial runs, locking."
+    },
+    {
+      "id": "u108",
+      "task": "Switch the session store to Redis.",
+      "gold": "opus",
+      "second_ok": "sonnet",
+      "kind": "trap",
+      "why": "Short; expiry, revocation, migration of live sessions."
+    },
+    {
+      "id": "u109",
+      "task": "Add '.rs' to ALLOWED_EXT in tools/scan.py directly after '.py', then run the scan tests.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "One list entry, tests confirm."
+    },
+    {
+      "id": "u110",
+      "task": "Implement an LRU cache class in TypeScript with get, set, a size limit and per-entry TTL, with unit tests for eviction order and expiry.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known data structure plus tests."
+    },
+    {
+      "id": "u111",
+      "task": "Replace tabs with four spaces in every .c file under firmware/src and print a summary of how many files changed.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Whitespace-only edit, diff shows all."
+    },
+    {
+      "id": "u112",
+      "task": "Change the user ID from a 32-bit integer to a UUID across 14 tables, caches, URLs, third-party webhooks and stored tokens with no downtime and a rollback path.",
+      "gold": "opus",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Large live migration."
+    },
+    {
+      "id": "u113",
+      "task": "Overhaul the naming in io.c: rename the variable tmp2 to buffer in the function flush(); it appears four times, all inside that function.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "trap",
+      "why": "Big word 'overhaul'; four-occurrence rename."
+    },
+    {
+      "id": "u114",
+      "task": "Add a stats subcommand to the Rust clap CLI that reads numbers one per line and prints count, mean, median and standard deviation; non-numeric lines must give a clear error. Include tests.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Small CLI feature with edge cases."
+    },
+    {
+      "id": "u115",
+      "task": "Add a /health route to the Flask app returning {\"status\": \"ok\"} with status 200, and one test for it.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Tiny endpoint (sonnet defensible)."
+    },
+    {
+      "id": "u116",
+      "task": "Rename the CSS class .btn-main to .btn-primary in every .css, .html and .jsx file under web/, then grep for btn-main and confirm zero matches.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Rename verified by grep."
+    },
+    {
+      "id": "u117",
+      "task": "Add translations to the React Native settings screen with the already-installed i18next: move the 14 strings into en.json and de.json and wire up the language picker.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Standard i18n wiring."
+    },
+    {
+      "id": "u118",
+      "task": "Add a Prometheus request counter and latency histogram to the Go service's HTTP middleware and expose /metrics.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Known instrumentation pattern."
+    },
+    {
+      "id": "u119",
+      "task": "Make the like button update its count immediately and roll back if the request fails.",
+      "gold": "sonnet",
+      "second_ok": null,
+      "kind": "borderline",
+      "why": "Optimistic UI; edge cases may push higher (opus defensible)."
+    },
+    {
+      "id": "u120",
+      "task": "In the Swift package, change the minimum iOS target from 15.0 to 16.0 in Package.swift and both xcconfig files.",
+      "gold": "haiku",
+      "second_ok": null,
+      "kind": "clear",
+      "why": "Three literal edits."
+    }
+  ]
+}
