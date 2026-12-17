@@ -399,7 +399,12 @@ function renderArm(s: ArmScore): string {
   return L.join("\n");
 }
 
-export function renderReport(cases: TierCase[], rowsByArm: Partial<Record<Arm, BenchRow[]>>): string {
+/** The same rows with the cutoff rule applied to every pick. Cost and time do not change. */
+export function applyUnsureRule(rows: BenchRow[]): BenchRow[] {
+  return rows.map((r) => (r.pick && r.confidence !== undefined && r.confidence < CUTOFF ? { ...r, pick: up(r.pick) } : r));
+}
+
+export function renderReport(cases: TierCase[], rowsByArm: Partial<Record<Arm, BenchRow[]>>, opts: { unsureRule?: boolean } = {}): string {
   const L: string[] = [`# Tier bench`, "", `${cases.length} cases in file. Gold is the least capable tier that does the task. Costs for Haiku are list-price equivalents.`, ""];
   const scores: Partial<Record<Arm, ArmScore>> = {};
   for (const arm of ARMS) {
@@ -414,11 +419,15 @@ export function renderReport(cases: TierCase[], rowsByArm: Partial<Record<Arm, B
     L.push("## Jev vs Haiku", `Cases both answered: ${c.both}. Agree: ${c.agree}.`);
     L.push(`- Jev right, Haiku wrong (strict): ${c.jevRightHaikuWrong.length} (${ids(c.jevRightHaikuWrong)})`);
     L.push(`- Haiku right, Jev wrong (strict): ${c.haikuRightJevWrong.length} (${ids(c.haikuRightJevWrong)})`, "");
-    const pm = passMark(jev, haiku);
-    L.push("## Pass mark (fixed in advance)");
-    for (const k of pm.checks) L.push(`- ${k.pass ? "PASS" : "FAIL"}: ${k.name}. ${k.detail}`);
-    const all = pm.checks.every((k) => k.pass);
-    L.push(pm.complete ? `Overall: ${all ? "PASS" : "FAIL"}` : `Overall: INCOMPLETE. Jev answered ${jev.n}/${jev.total}, Haiku ${haiku.n}/${haiku.total}; the checks above use only answered cases and are not a verdict.`, "");
+    const mark = (title: string, j: ArmScore) => {
+      const pm = passMark(j, haiku);
+      L.push(title);
+      for (const k of pm.checks) L.push(`- ${k.pass ? "PASS" : "FAIL"}: ${k.name}. ${k.detail}`);
+      const all = pm.checks.every((k) => k.pass);
+      L.push(pm.complete ? `Overall: ${all ? "PASS" : "FAIL"}` : `Overall: INCOMPLETE. Jev answered ${j.n}/${j.total}, Haiku ${haiku.n}/${haiku.total}; the checks above use only answered cases and are not a verdict.`, "");
+    };
+    mark(opts.unsureRule ? "## Jev without the rule, for comparison" : "## Pass mark (fixed in advance)", jev);
+    if (opts.unsureRule) mark(`## Pass mark (fixed in advance): Jev with the rule, top probability < ${CUTOFF} goes one tier up`, scoreArm("jev", cases, applyUnsureRule(rowsByArm.jev!)));
   }
   return L.join("\n");
 }
