@@ -1,6 +1,7 @@
 // Run one translated spec against Jev and shape the three columns.
 import type { Questions } from "@typesafe-ai/sdk";
 import { Budget, JEV_USD_PER_INPUT_TOKEN } from "../judge/budget.ts";
+import { callFailed, isProbability, lostTokens, reportedTokens } from "../judge/jev.ts";
 import { JudgeError } from "../judge/types.ts";
 import { NOUL_NO, NOUL_YES } from "../judge/questions.ts";
 import { buildRequest, FLIP_SUFFIX, type TranslateSpec } from "./spec.ts";
@@ -73,31 +74,36 @@ export const FLIP_GAP_WARN = 0.25;
 
 export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budget: Budget): Promise<ThreeColumns> {
   const request = buildRequest(spec);
-  budget.check(Budget.estimateTokens(request));
+  const estimate = Budget.estimateTokens(request);
+  budget.check(estimate);
   let result;
   const t0 = performance.now();
   try {
     result = await client.systemOne(request);
   } catch (e) {
+    const lost = lostTokens(e, estimate);
+    if (lost) budget.record(lost);
     // A failed call is an error, never an answer.
-    throw new JudgeError(`Jev call failed: ${(e as Error).message}`);
+    throw callFailed(e);
   }
   const jevCallMs = Math.round(performance.now() - t0);
-  const tokens = result.usage.input_tokens;
-  const charged = tokens ?? Budget.estimateTokens(request);
+  const tokens = reportedTokens(result);
+  const charged = tokens ?? estimate;
   budget.record(charged);
 
   const rows: AnswerRow[] = [];
   for (const [name, q] of Object.entries(spec.questions)) {
-    const a = result.answers[name] as Record<string, unknown> | undefined;
-    if (!a || a.type !== q.type) throw new JudgeError(`Jev gave no ${q.type} answer for "${name}"`);
+    const a = result?.answers?.[name] as Record<string, unknown> | undefined;
+    const none = () => new JudgeError(`Jev gave no ${q.type} answer for "${name}"`);
+    if (!a || a.type !== q.type) throw none();
     if (q.type === "noul") {
-      const p = a.noul as number;
+      const p = a.noul;
+      if (!isProbability(p)) throw none();
       const row: AnswerRow = { name, type: "noul", noul: p, verdict: verdict(p), summary: `${verdict(p)} (p=${p.toFixed(2)})` };
       if (q.flip) {
         const f = result.answers[name + FLIP_SUFFIX] as Record<string, unknown> | undefined;
-        if (!f || f.type !== "noul") throw new JudgeError(`Jev gave no flip answer for "${name}"`);
-        const fp = f.noul as number;
+        const fp = f?.type === "noul" ? f.noul : undefined;
+        if (!isProbability(fp)) throw new JudgeError(`Jev gave no flip answer for "${name}"`);
         // Flip yes means original no, so compare against 1 - fp.
         const fv = verdict(1 - fp);
         const gap = Math.abs(p + fp - 1);
@@ -109,11 +115,16 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
       }
       rows.push(row);
     } else if (q.type === "choice") {
-      const probs = a.probabilities as Record<string, number>;
-      rows.push({ name, type: "choice", choice: a.choice as string, probabilities: probs, summary: `${a.choice} (p=${(probs[a.choice as string] ?? 0).toFixed(2)})` });
+      const probs = a.probabilities as Record<string, number> | undefined;
+      const picked = a.choice as string;
+      const p = probs?.[picked];
+      if (!probs || !Object.hasOwn(q.criteria, picked) || !isProbability(p)) throw none();
+      rows.push({ name, type: "choice", choice: picked, probabilities: probs, summary: `${picked} (p=${p.toFixed(2)})` });
     } else {
       const probs = a.probabilities as Record<string, number>;
-      const sc = a.score as number;
+      const sc = a.score;
+      // The score is a weighted mean, so allow for rounding at the top level.
+      if (typeof sc !== "number" || !(sc >= 0 && sc <= q.criteria.length - 1 + 1e-6)) throw none();
       const level = q.criteria[Math.round(sc)] ?? "";
       rows.push({ name, type: "score", score: sc, probabilities: probs, summary: `${sc.toFixed(2)} of ${q.criteria.length - 1}: ${level}` });
     }
@@ -125,7 +136,7 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
   const remaining = Math.max(0, l.capUsd - l.spentUsd);
   const costs: CostDiagnostics = {
     inputTokens: tokens,
-    outputTokens: result.usage.output_tokens,
+    outputTokens: result.usage?.output_tokens ?? null,
     estimated: tokens === null,
     usdPerInputToken: JEV_USD_PER_INPUT_TOKEN,
     usdPerMillionInputTokens: JEV_USD_PER_INPUT_TOKEN * 1_000_000,
