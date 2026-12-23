@@ -5,9 +5,14 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Empty when a record has no such number. JSON keeps NaN as null. */
+function fixed(v: number | null | undefined, digits: number): string {
+  return typeof v === "number" ? v.toFixed(digits) : "";
+}
+
 export function toCsv(runs: RunRecord[]): string {
   const rows = ["run_id,at,label,passes,total,unusable_gates,spent_usd,seconds"];
-  for (const r of runs) rows.push([r.runId, r.at, r.label ?? "", r.passes, r.total, r.unusableGates, r.spentUsd.toFixed(6), r.seconds.toFixed(1)].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  for (const r of runs) rows.push([r.runId, r.at, r.label ?? "", r.passes, r.total, r.unusableGates, fixed(r.spentUsd, 6), fixed(r.seconds, 1)].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
   return rows.join("\n") + "\n";
 }
 
@@ -123,17 +128,18 @@ export function toTrendSvg(runs: RunRecord[], title: string): string {
     const pts = s.values.map((v, i) => (v === null ? null : `${x(i)},${y(v)}`)).filter(Boolean).join(" ");
     if (pts) parts.push(`<polyline points="${pts}" fill="none" stroke="#2563eb" stroke-width="1.5"/>`);
     s.values.forEach((v, i) => {
-      if (v === null) return;
-      const o = s.outcomes[i] ?? "skipped";
-      parts.push(`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${OUTCOME_COLOR[o] ?? "#888"}"><title>${esc(`${runs[i].at} ${runs[i].label ?? ""} ${o} ${v}`)}</title></circle>`);
+      const o = s.outcomes[i];
+      if (o === null) return; // not in this run
+      // An error, a skip or a failed score has no value. Its dot sits on the lower edge, below the scale.
+      parts.push(`<circle cx="${x(i)}" cy="${v === null ? oy + PH - 6 : y(v)}" r="3.5" fill="${OUTCOME_COLOR[o] ?? "#888"}"><title>${esc(`${runs[i].at} ${runs[i].label ?? ""} ${o} ${v ?? "no value"}`)}</title></circle>`);
     });
   });
-  parts.push(`<text x="${G}" y="${H - 8}" fill="#888">dot color: green pass · red fail · amber unusable · purple error · grey skipped</text>`);
+  parts.push(`<text x="${G}" y="${H - 8}" fill="#888">dot color: green pass · red fail · amber unusable · purple error · grey skipped · on the lower edge: no value</text>`);
   parts.push(`</svg>`);
   return parts.join("\n") + "\n";
 }
 
-/** Items whose outcome differs from the baseline run. */
+/** Items whose outcome differs from the baseline run. An item that only one of the two runs has is "absent" in the other. */
 export function diffFromBaseline(latest: RunRecord, baseline: RunRecord): { id: string; kind: "check" | "gate"; was: string; now: string }[] {
   const out: { id: string; kind: "check" | "gate"; was: string; now: string }[] = [];
   const cmp = (kind: "check" | "gate", a: { id: string; outcome: string }[], b: { id: string; outcome: string }[]) => {
@@ -141,7 +147,9 @@ export function diffFromBaseline(latest: RunRecord, baseline: RunRecord): { id: 
     for (const x of a) {
       const was = before.get(x.id) ?? "absent";
       if (was !== x.outcome) out.push({ id: x.id, kind, was, now: x.outcome });
+      before.delete(x.id);
     }
+    for (const [id, was] of before) out.push({ id, kind, was, now: "absent" });
   };
   cmp("check", latest.checks, baseline.checks);
   cmp("gate", latest.gates, baseline.gates);
