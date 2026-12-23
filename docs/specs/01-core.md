@@ -32,10 +32,10 @@ checks named in a gate's state (`{ "check": "id" }`) and in its `needs` list.
 Steps in one run:
 
 1. Start the run budget (spec 05).
-2. Make a run folder `stateDir/runs/<runId>/`. Commands see it as `{out}`.
-3. Run each enabled check in file order (spec 03).
-4. Run each enabled gate in file order (spec 04). A gate can read a check's output.
-5. Record provenance: SHA-256 of the config file, the project's git commit and whether it has uncommitted changes, jevin's commit, Node version.
+2. Record provenance: SHA-256 of the config file, the project's git commit and whether it has uncommitted changes, jevin's commit, Node version. This comes first, so the record says what was tested and not what the checks left behind.
+3. Make a run folder `stateDir/runs/<runId>/`. Commands see it as `{out}`.
+4. Run each enabled check in file order (spec 03).
+5. Run each enabled gate in file order (spec 04). A gate can read a check's output.
 6. Write `result.json` in the run folder. Append one line to `stateDir/history.jsonl`.
 7. Exit 0 only when at least one item counted and every counted item passed.
 
