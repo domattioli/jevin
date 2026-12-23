@@ -38,6 +38,84 @@ export function patternToRegExp(pattern: string, base = ""): RegExp {
   return new RegExp(`^${escape(base)}${pattern.split("*").map(escape).join(".*")}$`, "s");
 }
 
+/** Plain read-only commands that need no judge call. No shell operators allowed. */
+const SAFE_COMMANDS = [
+  /^(ls|pwd|cat|head|tail|wc|echo|which|whoami|date|tree|file|stat|du|df)(\s|$)/,
+  /^git (status|diff|log|show|branch|remote -v|rev-parse)(\s|$)/,
+  /^(rg|grep)\s/,
+  /^(node|npm|python3?|git|tsc) --version$/,
+];
+const SHELL_OPERATORS = /[;&|<>`$(){}\n\\]|\s-(delete|exec)\b/;
+
+export function isSafeCommand(command: string): boolean {
+  const c = command.trim();
+  if (SHELL_OPERATORS.test(c)) return false;
+  return SAFE_COMMANDS.some((re) => re.test(c));
+}
+
+export class Policy {
+  readonly opts: PolicyOptions;
+
+  constructor(opts: PolicyOptions) {
+    this.opts = opts;
+  }
+
+  /** Last matching rule wins, so later, more specific rules override earlier ones. */
+  matchRule(tool: string, target: string, isPath = false): Rule | undefined {
+    const covers = isPath ? pathMatcher(this.opts.workspace, target) : textMatcher(target);
+    let hit: Rule | undefined;
+    for (const r of this.opts.rules ?? []) {
+      if (r.tool !== "*" && r.tool !== tool) continue;
+      if (r.pattern && !covers(r.pattern, r.action)) continue;
+      hit = r;
+    }
+    return hit;
+  }
+
+  async decide(tool: Tool, input: Record<string, unknown>, signal?: AbortSignal): Promise<Decision> {
+    const name = tool.spec.name;
+    const target = tool.target(input);
+    const rule = this.matchRule(name, target, name !== "bash" && !tool.network);
+    if (rule) {
+      const reason = `rule ${rule.tool} ${rule.pattern ?? "*"}`;
+      // The caller runs anything that is not "ask" or "deny", so a misspelled action must not get through.
+      if (!["allow", "ask", "deny"].includes(rule.action)) return { action: "deny", reason: `${reason} has the unknown action "${rule.action}"`, source: "rule" };
+      return { action: rule.action, reason, source: "rule" };
+    }
+
+    const { mode, workspace } = this.opts;
+    if (tool.readOnly) return { action: "allow", reason: tool.network ? "read-only network tool" : "read-only tool", source: "mode" };
+    if (mode === "full") return { action: "allow", reason: "full mode", source: "mode" };
+    if (mode === "read-only") return { action: "deny", reason: "read-only mode", source: "mode" };
+    if (mode !== "workspace-write") return { action: "deny", reason: `unknown mode "${mode as string}"`, source: "mode" };
+
+    // workspace-write
+    if (tool.network) return { action: "ask", reason: "writes to an outside service", source: "mode" };
+    if (name !== "bash") {
+      const file = resolvePath(workspace, target);
+      if (!isInside(workspace, file)) return { action: "ask", reason: "file outside workspace", source: "mode" };
+      if (isGuarded(workspace, file)) return { action: "ask", reason: "file holds settings of jevin or git", source: "mode" };
+      return { action: "allow", reason: "file inside workspace", source: "mode" };
+    }
+    if (isSafeCommand(target)) return { action: "allow", reason: "plain read-only command", source: "safe-list" };
+    if (!this.opts.judge) return { action: "ask", reason: "shell command (no judge set)", source: "mode" };
+    if (GUARDED_IN_COMMAND.test(target)) return { action: "ask", reason: "command names settings of jevin or git", source: "mode" };
+    try {
+      const v = await judgeBash(this.opts.judge, target, workspace, signal);
+      if (v.action === "allow") return { action: "allow", reason: "judge: no risk found", source: "judge", probabilities: v.probabilities };
+      const parts = [];
+      if (v.flags.length) parts.push(`risks: ${v.flags.join(", ")}`);
+      if (v.unsure.length) parts.push(`not sure: ${v.unsure.join(", ")}`);
+      return { action: "ask", reason: `judge: ${parts.join("; ")}`, source: "judge", probabilities: v.probabilities };
+    } catch (e) {
+      // The user stopped the turn: do not open a prompt for a call that will not run.
+      if (signal?.aborted) return { action: "deny", reason: "stopped before the judge answered", source: "judge" };
+      // A failed judge call is no answer. Fall back to asking.
+      return { action: "ask", reason: `judge unavailable (${(e as Error).message})`, source: "judge" };
+    }
+  }
+}
+
 /**
  * Says whether a rule pattern covers the target of a call.
  * A call can spell one target in many ways, so "deny" and "ask" rules match when any spelling does.
@@ -134,81 +212,3 @@ function isGuarded(workspace: string, file: string): boolean {
 
 /** The same files named in a shell command. The judge has no question about them. */
 const GUARDED_IN_COMMAND = /\.jevin\b|\.git\/+(config|hooks)\b/i;
-
-/** Plain read-only commands that need no judge call. No shell operators allowed. */
-const SAFE_COMMANDS = [
-  /^(ls|pwd|cat|head|tail|wc|echo|which|whoami|date|tree|file|stat|du|df)(\s|$)/,
-  /^git (status|diff|log|show|branch|remote -v|rev-parse)(\s|$)/,
-  /^(rg|grep)\s/,
-  /^(node|npm|python3?|git|tsc) --version$/,
-];
-const SHELL_OPERATORS = /[;&|<>`$(){}\n\\]|\s-(delete|exec)\b/;
-
-export function isSafeCommand(command: string): boolean {
-  const c = command.trim();
-  if (SHELL_OPERATORS.test(c)) return false;
-  return SAFE_COMMANDS.some((re) => re.test(c));
-}
-
-export class Policy {
-  readonly opts: PolicyOptions;
-
-  constructor(opts: PolicyOptions) {
-    this.opts = opts;
-  }
-
-  /** Last matching rule wins, so later, more specific rules override earlier ones. */
-  matchRule(tool: string, target: string, isPath = false): Rule | undefined {
-    const covers = isPath ? pathMatcher(this.opts.workspace, target) : textMatcher(target);
-    let hit: Rule | undefined;
-    for (const r of this.opts.rules ?? []) {
-      if (r.tool !== "*" && r.tool !== tool) continue;
-      if (r.pattern && !covers(r.pattern, r.action)) continue;
-      hit = r;
-    }
-    return hit;
-  }
-
-  async decide(tool: Tool, input: Record<string, unknown>, signal?: AbortSignal): Promise<Decision> {
-    const name = tool.spec.name;
-    const target = tool.target(input);
-    const rule = this.matchRule(name, target, name !== "bash" && !tool.network);
-    if (rule) {
-      const reason = `rule ${rule.tool} ${rule.pattern ?? "*"}`;
-      // The caller runs anything that is not "ask" or "deny", so a misspelled action must not get through.
-      if (!["allow", "ask", "deny"].includes(rule.action)) return { action: "deny", reason: `${reason} has the unknown action "${rule.action}"`, source: "rule" };
-      return { action: rule.action, reason, source: "rule" };
-    }
-
-    const { mode, workspace } = this.opts;
-    if (tool.readOnly) return { action: "allow", reason: tool.network ? "read-only network tool" : "read-only tool", source: "mode" };
-    if (mode === "full") return { action: "allow", reason: "full mode", source: "mode" };
-    if (mode === "read-only") return { action: "deny", reason: "read-only mode", source: "mode" };
-    if (mode !== "workspace-write") return { action: "deny", reason: `unknown mode "${mode as string}"`, source: "mode" };
-
-    // workspace-write
-    if (tool.network) return { action: "ask", reason: "writes to an outside service", source: "mode" };
-    if (name !== "bash") {
-      const file = resolvePath(workspace, target);
-      if (!isInside(workspace, file)) return { action: "ask", reason: "file outside workspace", source: "mode" };
-      if (isGuarded(workspace, file)) return { action: "ask", reason: "file holds settings of jevin or git", source: "mode" };
-      return { action: "allow", reason: "file inside workspace", source: "mode" };
-    }
-    if (isSafeCommand(target)) return { action: "allow", reason: "plain read-only command", source: "safe-list" };
-    if (!this.opts.judge) return { action: "ask", reason: "shell command (no judge set)", source: "mode" };
-    if (GUARDED_IN_COMMAND.test(target)) return { action: "ask", reason: "command names settings of jevin or git", source: "mode" };
-    try {
-      const v = await judgeBash(this.opts.judge, target, workspace, signal);
-      if (v.action === "allow") return { action: "allow", reason: "judge: no risk found", source: "judge", probabilities: v.probabilities };
-      const parts = [];
-      if (v.flags.length) parts.push(`risks: ${v.flags.join(", ")}`);
-      if (v.unsure.length) parts.push(`not sure: ${v.unsure.join(", ")}`);
-      return { action: "ask", reason: `judge: ${parts.join("; ")}`, source: "judge", probabilities: v.probabilities };
-    } catch (e) {
-      // The user stopped the turn: do not open a prompt for a call that will not run.
-      if (signal?.aborted) return { action: "deny", reason: "stopped before the judge answered", source: "judge" };
-      // A failed judge call is no answer. Fall back to asking.
-      return { action: "ask", reason: `judge unavailable (${(e as Error).message})`, source: "judge" };
-    }
-  }
-}
