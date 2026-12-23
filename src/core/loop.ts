@@ -2,7 +2,7 @@
 import type { Message, Part, Provider } from "./types.ts";
 import type { Approver, EventSink } from "./events.ts";
 import { type Tool, ToolError, validateInput } from "../tools/types.ts";
-import type { Policy } from "../permission/policy.ts";
+import type { Decision, Policy } from "../permission/policy.ts";
 import type { SessionStore } from "../session/store.ts";
 import { clip } from "../tools/bash.ts";
 
@@ -73,12 +73,29 @@ export class Agent {
     const bad = validateInput(tool.spec.inputSchema, call.input);
     if (bad) return fail(`invalid input: ${bad}`);
 
-    const decision = await this.o.policy.decide(tool, call.input, signal);
+    // Fail closed: a call runs only on "allow" or on an approved "ask". An error, a stopped turn or any other
+    // action is a no.
+    const stopped = "not run: the turn was stopped";
+    if (signal?.aborted) return fail(stopped);
+    let decision: Decision;
+    try {
+      decision = await this.o.policy.decide(tool, call.input, signal);
+    } catch (e) {
+      return fail(`blocked by policy: permission check failed (${(e as Error).message})`);
+    }
+    if (signal?.aborted) return fail(stopped);
     this.emit({ type: "permission", id: call.id, name: call.name, decision });
-    if (decision.action === "deny") return fail(`blocked by policy: ${decision.reason}`);
     if (decision.action === "ask") {
-      const ok = this.o.approve ? await this.o.approve({ name: call.name, input: call.input, reason: decision.reason }) : false;
-      if (!ok) return fail(`the user declined this call (${decision.reason})`);
+      let ok = false;
+      try {
+        ok = this.o.approve ? await this.o.approve({ name: call.name, input: call.input, reason: decision.reason }) : false;
+      } catch {
+        // The question could not be asked or answered.
+      }
+      if (ok !== true) return fail(`the user declined this call (${decision.reason})`);
+      if (signal?.aborted) return fail(stopped);
+    } else if (decision.action !== "allow") {
+      return fail(`blocked by policy: ${decision.reason}`);
     }
     try {
       const output = clip(await tool.run(call.input, { cwd: this.o.cwd, signal }));
