@@ -51,7 +51,8 @@ export interface GateContext {
   checkOutput: (id: string, stream: "stdout" | "stderr") => string | undefined;
 }
 
-function cut(text: string, max: number): string {
+/** The text that is sent: cut to `max` characters, plus a note that says so. */
+export function cut(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n[cut: ${text.length - max} more characters]`;
 }
 
