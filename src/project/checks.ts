@@ -58,7 +58,28 @@ export interface RunOpts {
 
 export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; env?: NodeJS.ProcessEnv }) {
   return new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean; cut: boolean }>((resolve) => {
-    const child = spawn("bash", ["-c", cmd], { cwd: opts.cwd, env: opts.env ?? process.env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let timer: NodeJS.Timeout | undefined;
+    // The command has its own process group, so Ctrl-C in a terminal does not reach it. Take it down too.
+    // Then let the signal do what it does without this listener.
+    const onSignal = (sig: NodeJS.Signals) => {
+      kill();
+      cleanup();
+      if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      for (const s of STOP_SIGNALS) process.removeListener(s, onSignal);
+    };
+    // Listen before the command starts. A signal between the start and the listener would end jevin and leave the command.
+    for (const s of STOP_SIGNALS) process.on(s, onSignal);
+    const start = () => spawn("bash", ["-c", cmd], { cwd: opts.cwd, env: opts.env ?? process.env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let child: ReturnType<typeof start>;
+    try {
+      child = start();
+    } catch (e) {
+      cleanup();
+      throw e;
+    }
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -80,22 +101,10 @@ export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; 
       // A process that left the group is still alive and can hold the pipes open. Do not wait for it.
       setTimeout(() => (child.stdout.destroy(), child.stderr.destroy()), KILL_GRACE_MS).unref();
     };
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       timedOut = true;
       kill();
     }, Math.min(MAX_TIMER_MS, Math.max(1, opts.timeoutMs)));
-    // The command has its own process group, so Ctrl-C in a terminal does not reach it. Take it down too.
-    // Then let the signal do what it does without this listener.
-    const onSignal = (sig: NodeJS.Signals) => {
-      kill();
-      cleanup();
-      if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      for (const s of STOP_SIGNALS) process.removeListener(s, onSignal);
-    };
-    for (const s of STOP_SIGNALS) process.on(s, onSignal);
     child.on("error", (e) => {
       cleanup();
       resolve({ code: null, stdout, stderr: stderr + String(e), timedOut, cut });

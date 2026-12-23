@@ -43,3 +43,14 @@ test("check signal: a finished check leaves no signal listener behind", async ()
   await runCommand("true", { cwd: path.join(cwd, "gone"), timeoutMs: 5000 }); // does not start
   assert.deepEqual(count(), before);
 });
+
+test("check signal: a signal right after the start does not leave the check running", async () => {
+  const cwd = tmpdir();
+  // The check's first act is to send the signal to jevin. Several at once, because the gap is only a few ms.
+  const script = `const { runCommand } = await import(${JSON.stringify(new URL("../src/project/checks.ts", import.meta.url).href)});
+await runCommand('kill -INT $PPID; sleep 1; touch "survived-$PPID"', { cwd: process.cwd(), timeoutMs: 20000 });`;
+  const run = () => new Promise((resolve) => spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script], { cwd, stdio: "ignore" }).on("exit", (_code, sig) => resolve(sig)));
+  assert.deepEqual(await Promise.all(Array.from({ length: 8 }, run)), Array(8).fill("SIGINT"));
+  await sleep(1500);
+  assert.deepEqual(fs.readdirSync(cwd), []);
+});
