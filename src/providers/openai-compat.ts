@@ -17,6 +17,7 @@ export function toChatMessages(system: string, messages: Message[]): ChatMessage
     const text = m.content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("\n");
     if (m.role === "assistant") {
       const calls = m.content.filter((p) => p.type === "tool_call");
+      if (!text && !calls.length) continue; // the API rejects an assistant message with neither
       out.push({
         role: "assistant",
         content: text || null,
