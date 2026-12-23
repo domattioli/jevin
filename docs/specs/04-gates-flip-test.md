@@ -17,6 +17,7 @@ Use Jev only for narrow yes/no facts at decision points, and only when its answe
    - Not opposite: outcome **unusable**. It is not a pass and not a fail. The run reports it.
    - Opposite: outcome **pass** when the question's verdict equals `expect` (default yes), else **fail**.
 5. A failed Jev call is **error**, never "no". A spend stop is **skipped**.
+   An answer that is not a number from 0 to 1 is also **error**.
 
 ## Good gate questions
 
