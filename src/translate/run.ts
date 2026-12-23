@@ -155,7 +155,7 @@ export async function runSpec(client: SystemOneClient, spec: TranslateSpec, budg
 }
 
 function cell(s: string): string {
-  return s.replace(/\|/g, "\\|").replace(/\n/g, "<br>");
+  return s.replace(/\|/g, "\\|").replace(/\r\n?|\n/g, "<br>");
 }
 
 /** Markdown for an Actions job summary: three columns, one row per question. */
