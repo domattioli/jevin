@@ -46,10 +46,13 @@ export function validateBatch(raw: unknown): BatchSpec {
   if (ids.some((i) => typeof i !== "string" || !/^\d{1,9}$/.test(i))) throw new SpecError("pubmed_ids must be strings of digits");
   if (new Set(ids).size !== ids.length) throw new SpecError("pubmed_ids has duplicates");
   if (typeof s.rule !== "string" || !s.rule.trim()) throw new SpecError("rule is required");
-  const q = s.question as (BatchSpec["question"] & { type?: unknown }) | undefined;
+  const q = s.question as (BatchSpec["question"] & { type?: unknown; flip?: unknown }) | undefined;
   const isText = (t: unknown) => typeof t === "string" && !!t.trim();
   if (!q || !isText(q.instructions) || !isText(q.criteria?.true) || !isText(q.criteria?.false))
     throw new SpecError("question needs instructions and both criteria, as text");
+  if (Object.keys(q.criteria).length > 2) throw new SpecError('question criteria may only have the keys "true" and "false"');
+  // It would be sent with every record and paid for, and its answer never read.
+  if (q.flip !== undefined) throw new SpecError("a batch question cannot have a flip");
   if (q.type !== undefined && q.type !== "noul") throw new SpecError("a batch question is always yes/no: leave type out, or set it to noul");
   if (s.model !== undefined && !isText(s.model)) throw new SpecError("model must be a string");
   if (typeof s.max_usd !== "number" || !(s.max_usd > 0 && s.max_usd <= 1)) throw new SpecError("max_usd must be over 0 and at most 1");
@@ -68,6 +71,8 @@ function clean(s: string): string {
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|amp));/gi, (_, d, h, n) =>
       d ? char(Number(d)) : h ? char(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
     )
+    // With the u flag this finds only half pairs, which are not valid text. Two codes that make a whole pair stay.
+    .replace(/\p{Surrogate}/gu, "\uFFFD")
     .replace(/\s+/g, " ")
     .trim();
 }

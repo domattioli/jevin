@@ -10,7 +10,7 @@ import { tmpdir } from "./helpers.ts";
 const withQuestion = (q: object) => ({ text: "t", state: { a: "b" }, questions: { x: { instructions: "q", ...q } } });
 
 test("validateSpec rejects criteria that would reach Jev as garbage", () => {
-  const badText = ["it is polite", ["yes", "no"], 5, true, { true: 5 }, { true: "ok", false: ["x"] }];
+  const badText = ["it is polite", ["yes", "no"], 5, true, { true: 5 }, { true: "ok", false: ["x"] }, { yes: "ok", no: "bad" }, { true: "ok", False: "bad" }];
   for (const criteria of badText) {
     assert.throws(() => validateSpec(withQuestion({ type: "noul", criteria })), SpecError, JSON.stringify(criteria));
     assert.throws(() => validateSpec(withQuestion({ type: "noul", flip: { instructions: "not q", criteria } })), SpecError, `flip ${JSON.stringify(criteria)}`);
@@ -31,6 +31,8 @@ test("validateBatch rejects a wrong type with a spec error, and a question that 
     { question: { ...question, criteria: { true: 5, false: "no" } } },
     { question: { ...question, criteria: { true: "yes", false: ["no"] } } },
     { question: { ...question, type: "choice" } },
+    { question: { ...question, criteria: { true: "yes", false: "no", unsure: "maybe" } } },
+    { question: { ...question, flip: { instructions: "not q" } } },
     { model: 5 },
     { model: "" },
   ];
@@ -42,6 +44,9 @@ test("parsePubmed: one bad character code does not end the batch", () => {
   const out = parsePubmed(xml("1", "a&#99999999;b&#x110000;c") + xml("2", "&#8804;&#x2264;&#x10FFFF;"));
   assert.equal(out["1"]!.title, "a\uFFFDb\uFFFDc");
   assert.equal(out["2"]!.title, "≤≤\u{10FFFF}");
+  const half = parsePubmed(xml("3", "a&#xD800;b&#56320;c") + xml("4", "&#xD835;&#xDC00;"));
+  assert.equal(half["3"]!.title, "a\uFFFDb\uFFFDc");
+  assert.equal(half["4"]!.title, "\u{1D400}", "a character written as two halves stays whole");
 });
 
 test("renderMarkdown: a carriage return does not break the table row", async () => {

@@ -36,6 +36,11 @@ function isCriteria(c: unknown): boolean {
   return !!c && typeof c === "object" && !Array.isArray(c) && Object.values(c).every((v) => v === null || typeof v === "string");
 }
 
+/** A yes/no question has two sides. Any other key, such as "yes" or "True", would be sent and mean nothing. */
+function onlyYesNo(c: object): boolean {
+  return Object.keys(c).every((k) => k === "true" || k === "false");
+}
+
 export function validateSpec(raw: unknown): TranslateSpec {
   if (!raw || typeof raw !== "object") throw new SpecError("spec must be a JSON object");
   const s = raw as Partial<TranslateSpec>;
@@ -56,7 +61,8 @@ export function validateSpec(raw: unknown): TranslateSpec {
       if (q.flip && (typeof q.flip.instructions !== "string" || !q.flip.instructions.trim()))
         throw new SpecError(`question "${name}" flip needs instructions`);
       for (const c of [q.criteria, q.flip?.criteria]) {
-        if (c != null && !isCriteria(c)) throw new SpecError(`question "${name}" criteria must be an object with text for "true" and "false"`);
+        if (c != null && !(isCriteria(c) && onlyYesNo(c)))
+          throw new SpecError(`question "${name}" criteria must be an object with text for "true" and "false", and no other key`);
       }
     } else if (q.type === "choice") {
       const labels = Object.keys(q.criteria ?? {});
