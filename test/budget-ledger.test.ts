@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { Budget } from "../src/judge/budget.ts";
+import { Budget, updateLedger } from "../src/judge/budget.ts";
 import { mergeActions, parseActionsLog } from "../src/translate/ledger.ts";
 import { tmpdir } from "./helpers.ts";
 
@@ -99,6 +99,92 @@ test("a lock left by a dead process does not block the ledger for good", () => {
   fs.utimesSync(`${file}.lock`, old, old);
   new Budget(file, 10).record(100);
   assert.equal(new Budget(file, 10).ledger.calls, 1);
+});
+
+const makeOld = (lock: string) => {
+  fs.writeFileSync(lock, "");
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(lock, old, old);
+};
+
+test("a lock that was old at the first look and is another process's now is left alone", (t) => {
+  const file = ledgerFile('{"spentUsd":1,"calls":1}');
+  const lock = `${file}.lock`;
+  makeOld(lock);
+  // The other process takes over right after our first look at the old lock. It is done some looks later.
+  const stat = fs.statSync;
+  let looks = 0;
+  let kept = false;
+  t.mock.method(fs, "statSync", ((p: string, o?: object) => {
+    const seen = stat(p, o as never);
+    if (p !== lock) return seen;
+    looks++;
+    if (looks === 1) fs.writeFileSync(lock, "other process");
+    if (looks === 6) {
+      kept = fs.readFileSync(lock, "utf8") === "other process";
+      fs.writeFileSync(file, '{"spentUsd":2,"calls":2}');
+      fs.rmSync(lock);
+    }
+    return seen;
+  }) as never);
+  new Budget(file, 10).record(1_000_000);
+  assert.ok(kept, "the other process's lock must stay until that process is done");
+  const l = JSON.parse(fs.readFileSync(file, "utf8"));
+  near(l.spentUsd, 2.042);
+  assert.equal(l.calls, 3);
+});
+
+test("a process that lost its lock while it was paused does not write over the spend of others", () => {
+  const file = ledgerFile('{"spentUsd":1,"calls":1}');
+  const lock = `${file}.lock`;
+  let runs = 0;
+  updateLedger(file, (now) => {
+    if (runs++ === 0) {
+      // Paused here for so long that another process took over, wrote and finished.
+      fs.rmSync(lock);
+      fs.writeFileSync(file, '{"spentUsd":5,"calls":2}');
+    }
+    return { ...now!, spentUsd: now!.spentUsd + 1 };
+  });
+  assert.equal(runs, 2);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).spentUsd, 6);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ["budget.json"]);
+});
+
+test("a process that died while it removed an old lock does not block the ledger for good", () => {
+  const file = ledgerFile();
+  makeOld(`${file}.lock`);
+  makeOld(`${file}.lock.old`);
+  new Budget(file, 10).record(100);
+  assert.equal(new Budget(file, 10).ledger.calls, 1);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ["budget.json"]);
+});
+
+const isRoot = process.geteuid?.() === 0;
+
+test("a write keeps the mode and the owner of the ledger file", () => {
+  const file = ledgerFile('{"spentUsd":1}');
+  for (const mode of [0o600, 0o640, 0o666]) {
+    fs.chmodSync(file, mode);
+    if (isRoot) fs.chownSync(file, 65534, 65534);
+    new Budget(file, 10).record(1);
+    const s = fs.statSync(file);
+    assert.equal((s.mode & 0o777).toString(8), mode.toString(8));
+    if (isRoot) assert.deepEqual([s.uid, s.gid], [65534, 65534]);
+  }
+});
+
+test("another user's old lock in a sticky folder gives an error that says what to do", { skip: !isRoot && "needs root to act as two users" }, () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "budget.json");
+  fs.chmodSync(dir, 0o1777);
+  makeOld(`${file}.lock`);
+  process.seteuid!(65534);
+  try {
+    assert.throws(() => new Budget(file, 10).check(1), /cannot remove the old lock .*budget\.json\.lock .*Delete it by hand/);
+  } finally {
+    process.seteuid!(0);
+  }
 });
 
 test("a ledger behind a symlink stays one ledger", () => {

@@ -1,4 +1,5 @@
 // Spend ledger for live judge calls. Stops before the cap, never after.
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -40,44 +41,122 @@ export function readLedger(file: string): Ledger | undefined {
 /** A holder needs a few milliseconds. An older lock was left by a process that died. */
 const STALE_LOCK_MS = 5000;
 
-function takeLock(lock: string): void {
-  for (;;) {
-    try {
-      fs.closeSync(fs.openSync(lock, "wx"));
-      return;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    const at = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
-    if (at !== undefined && Math.abs(Date.now() - at) > STALE_LOCK_MS) fs.rmSync(lock, { force: true });
-    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+function isStale(lock: string): boolean {
+  const at = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+  return at !== undefined && Math.abs(Date.now() - at) > STALE_LOCK_MS;
+}
+
+/** False when the lock exists. The token in it says who holds it. */
+function createLock(lock: string, token: string): boolean {
+  let fd: number;
+  try {
+    fd = fs.openSync(lock, "wx");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  }
+  try {
+    fs.writeFileSync(fd, token);
+  } catch (e) {
+    fs.unlinkSync(lock);
+    throw e;
+  } finally {
+    fs.closeSync(fd);
+  }
+  return true;
+}
+
+function holds(lock: string, token: string): boolean {
+  try {
+    return fs.readFileSync(lock, "utf8") === token;
+  } catch {
+    return false;
   }
 }
 
-/** Run `use` while no other process can touch the ledger. `use` gets the real path: a move onto a symlink would split the ledger in two. */
-function withLock<T>(file: string, use: (real: string) => T): T {
+function dropLock(lock: string, token: string): void {
+  if (holds(lock, token)) fs.rmSync(lock, { force: true });
+}
+
+/** Wait for the lock and take it. Returns the token of this holder. */
+function takeLock(lock: string): string {
+  const token = randomUUID();
+  while (!createLock(lock, token)) {
+    if (!isStale(lock)) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      continue;
+    }
+    // Many processes can see the same old lock. One at a time may remove it, and only after a second look: the lock
+    // can be a new one by now, and to remove that would let two processes write at once.
+    const turn = `${lock}.old`;
+    const mine = takeLock(turn);
+    try {
+      if (isStale(lock)) fs.unlinkSync(lock);
+    } catch (e) {
+      throw new Error(`cannot remove the old lock ${lock} of the judge budget ledger: ${(e as Error).message}. Delete it by hand.`);
+    } finally {
+      dropLock(turn, mine);
+    }
+  }
+  return token;
+}
+
+/**
+ * Run `use` while no other process can touch the ledger. `use` gets the real path, since a move onto a symlink would
+ * split the ledger in two, and a check that the lock is still ours, since a process that was paused can lose it.
+ */
+function withLock<T>(file: string, use: (real: string, stillOurs: () => boolean) => T): T {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const real = fs.existsSync(file) ? fs.realpathSync(file) : file;
   const lock = `${real}.lock`;
-  takeLock(lock);
+  const token = takeLock(lock);
   try {
-    return use(real);
+    return use(real, () => holds(lock, token));
   } finally {
-    fs.rmSync(lock, { force: true });
+    dropLock(lock, token);
   }
+}
+
+/** Write a new file that can take the place of `real`: same mode and, where that is allowed, same owner. */
+function writeCopy(real: string, copy: string, text: string): void {
+  const old = fs.statSync(real, { throwIfNoEntry: false });
+  // Closed to others until the mode is set, so the text of a private ledger is never open for a moment.
+  fs.writeFileSync(copy, text, old ? { mode: 0o600 } : {});
+  if (!old) return;
+  const now = fs.statSync(copy);
+  if (now.uid !== old.uid || now.gid !== old.gid) {
+    try {
+      fs.chownSync(copy, old.uid, old.gid);
+    } catch {
+      // Only root may give a file away.
+    }
+  }
+  fs.chmodSync(copy, old.mode & 0o777);
 }
 
 /**
  * Read, change and write the ledger as one step, so processes that share it do not lose each other's spend.
  * The new text replaces the file in one move, so a crash leaves the old ledger and never half of a new one.
+ * `change` runs again when another process took the lock in the meantime.
  */
 export function updateLedger<T extends Ledger>(file: string, change: (now: Ledger | undefined) => T): T {
-  return withLock(file, (real) => {
-    const next = change(readLedger(real));
-    fs.writeFileSync(`${real}.tmp`, JSON.stringify(next, null, 2));
-    fs.renameSync(`${real}.tmp`, real);
-    return next;
-  });
+  for (;;) {
+    const done = withLock(file, (real, stillOurs) => {
+      const next = change(readLedger(real));
+      const copy = `${real}.${process.pid}.tmp`;
+      try {
+        writeCopy(real, copy, JSON.stringify(next, null, 2));
+        if (!stillOurs()) return undefined;
+        fs.renameSync(copy, real);
+      } catch (e) {
+        throw new Error(`cannot write the judge budget ledger ${real}: ${(e as Error).message}`);
+      } finally {
+        fs.rmSync(copy, { force: true });
+      }
+      return next;
+    });
+    if (done) return done;
+  }
 }
 
 export class Budget {
