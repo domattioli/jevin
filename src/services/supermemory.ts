@@ -72,7 +72,8 @@ export function memoryAddTool(cfg: SupermemoryConfig): Tool {
     },
     readOnly: false,
     network: true,
-    target: (input) => str(input, "content").slice(0, 200),
+    // All that is sent, uncut: a rule cannot match what it does not see.
+    target: (input) => [str(input, "content"), str(input, "id")].filter(Boolean).join("\n"),
     async run(input, ctx) {
       const body: Record<string, unknown> = { content: str(input, "content") };
       if (str(input, "id")) body.id = str(input, "id");
