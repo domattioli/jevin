@@ -20,8 +20,9 @@ decide(rule, exitCode, score): { pass, reason }        // pure
 ```
 
 - The command runs in `bash -c` in the project workdir.
-- Timeout = the smaller of the check's `timeoutSec` and the run's time left. On timeout the whole process group is killed. Result: fail.
-- Output capture stops at 2 MB per stream.
+- Timeout = the smaller of the check's `timeoutSec` and the run's time left. On timeout the whole process group is killed. Result: fail. A process that left the group is not waited for.
+- Output capture stops at 2 MB per stream. A score is not read from the place where stdout was cut.
+- A command that fails (exit not 0, and no `exit` rule) and does not write its score file has no score. An old file does not count.
 - Optional `cwd`: a subfolder of workdir. Optional `env`: extra variables (placeholders allowed).
 - Security: project commands never get jevin's secrets. Any variable whose name contains API_KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL is removed from the child env. A check that needs one must name it in its own `env`.
 - A failed check keeps the last 1500 characters of its output in history (`tail`), so the reason is visible without the run folder.
