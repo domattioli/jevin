@@ -106,11 +106,10 @@ async function main() {
   let ended = "";
   const inputEnded = new AbortController();
   rl.on("close", () => inputEnded.abort());
-  // At a terminal, Ctrl-C arrives here and not as a signal: stop the running turn, or leave when none runs.
+  // At a terminal, Ctrl-C arrives here and not as a signal. It ends the input, and must also stop the running turn.
   rl.on("SIGINT", () => {
-    if (!turn) rl.close();
-    else if (turn.signal.aborted) process.exit(1); // asked twice: the turn does not stop by itself
-    else turn.abort();
+    turn?.abort();
+    rl.close();
   });
   // A stop signal must also stop the command that is running, and not only this process.
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const)

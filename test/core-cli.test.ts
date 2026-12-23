@@ -21,10 +21,6 @@ const replies = JSON.parse(process.env.REPLIES ?? "[]");
 globalThis.fetch = async (url, init) => {
   fs.appendFileSync("requests.jsonl", init.body + "\\n");
   const r = replies.shift() ?? { text: "all done" };
-  if (r.hang) await new Promise((_, no) => {
-    const alive = setInterval(() => {}, 1000);
-    init.signal?.addEventListener("abort", () => (clearInterval(alive), no(new Error("aborted"))));
-  });
   if (r.status) return new Response("nope", { status: r.status });
   const tool_calls = r.calls?.map((command, i) => ({ id: "c" + i, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }));
   return Response.json({ choices: [{ message: { content: r.text ?? null, tool_calls }, finish_reason: r.finish ?? (tool_calls ? "tool_calls" : "stop") }] });
@@ -35,7 +31,7 @@ if (process.env.TTY) {
 }
 `;
 
-interface Reply { text?: string; calls?: string[]; finish?: string; status?: number; hang?: boolean }
+interface Reply { text?: string; calls?: string[]; finish?: string; status?: number }
 interface Run { cwd: string; child: ChildProcess; out: () => string; seen: (re: RegExp) => Promise<void>; done: Promise<number | null> }
 
 function start(args: string[], o: { replies?: Reply[]; tty?: boolean; cwd?: string; stdin?: "pipe" | "ignore" } = {}): Run {
@@ -122,28 +118,23 @@ test("exec without anyone to ask: the call is declined and the task goes on to i
 });
 
 test("Ctrl-C at a terminal stops the running turn", async () => {
-  const r = start(["exec", "x", "--mode", "full"], { tty: true, replies: [{ calls: ["echo started; sleep 2; touch late.txt", "touch second.txt"] }] });
-  await r.seen(/bash .*started/);
-  await sleep(300);
-  r.child.stdin!.write("\x03");
-  assert.equal(await r.done, 1, r.out());
-  assert.match(r.out(), /stopped: .*aborted/);
-  await sleep(2200);
-  assert.deepEqual(fs.readdirSync(r.cwd).filter((f) => f.endsWith(".txt")), []);
-  assert.equal(requests(r.cwd).length, 1);
-});
-
-test("Ctrl-C in a chat stops the turn and keeps the chat", async () => {
-  const r = start([], { tty: true, replies: [{ hang: true }, { text: "second answer" }] });
-  await r.seen(/› /);
-  r.child.stdin!.write("one\r");
-  await sleep(500);
-  r.child.stdin!.write("\x03");
-  await r.seen(/stopped: .*aborted/);
-  r.child.stdin!.write("two\r");
-  await r.seen(/second answer/);
-  r.child.stdin!.write("/exit\r");
-  assert.equal(await r.done, 0, r.out());
+  const replies = [{ calls: ["echo started; sleep 2; touch late.txt", "touch second.txt"] }];
+  for (const args of [["exec", "x"], []]) {
+    const r = start([...args, "--mode", "full"], { tty: true, replies });
+    if (!args.length) {
+      await r.seen(/› /);
+      r.child.stdin!.write("one\r");
+    }
+    await r.seen(/bash .*started/);
+    await sleep(300);
+    r.child.stdin!.write("\x03");
+    await r.seen(/stopped: .*aborted/);
+    r.child.stdin!.end(); // a pipe, unlike a terminal, keeps the process alive until it ends
+    assert.equal(await r.done, args.length ? 1 : 0, r.out());
+    await sleep(2200);
+    assert.deepEqual(fs.readdirSync(r.cwd).filter((f) => f.endsWith(".txt")), []);
+    assert.equal(requests(r.cwd).length, 1);
+  }
 });
 
 test("a stop signal also stops the command that is running", async () => {
