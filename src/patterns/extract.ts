@@ -1,7 +1,7 @@
 // Extraction from messy text: code finds candidates, Jev picks one (or none), code maps the label back.
 // Also maps a free value onto a fixed schema enum. Jev never writes the value; it only chooses.
 import type { Decider, Source } from "./decider.ts";
-import { labelFor } from "./decider.ts";
+import { flat, labelFor } from "./decider.ts";
 
 export interface Extracted {
   value: string | null;
@@ -75,15 +75,17 @@ export async function extractOne(decider: Decider | undefined, input: ExtractInp
   );
 }
 
-/** Map a free value onto one of the allowed enum values. Exact match (case and spaces ignored) is a rule. */
+/** Map a free value onto one of the allowed enum values. Exact match (case, and separators inside words, ignored) is a rule. */
 export async function mapToEnum(
   decider: Decider | undefined,
   input: { field: string; value: string; allowed: Record<string, string>; context?: string },
   o: ExtractOptions = {},
 ): Promise<Extracted> {
   const keys = Object.keys(input.allowed);
-  const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
-  const exact = keys.find((k) => norm(k) === norm(input.value));
+  // A separator next to a letter on one side and a word character on the other is spelling: "In Progress", "in_progress".
+  // Any other sign has a meaning: "-1" is not "1", and "A-" is not "A".
+  const norm = (s: string) => flat(s).replace(/(?<=\p{L})[\s_-]+(?=[\p{L}\d])|(?<=\d)[\s_-]+(?=\p{L})/gu, "");
+  const exact = keys.find((k) => k === input.value.trim()) ?? keys.find((k) => norm(k) === norm(input.value));
   if (exact) return { value: exact, source: "rule", confidence: null, candidates: keys, reason: "exact match" };
   const taken = new Set<string>([NONE]);
   const options = new Map(keys.map((k) => [labelFor(k, taken, "v"), { value: k, description: `${k}: ${input.allowed[k]}` }]));
