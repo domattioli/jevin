@@ -43,14 +43,16 @@ def main() -> int:
     ap.add_argument("--compare", default="direct", help="second rendering label, for the difference")
     ap.add_argument("--json", required=True)
     a = ap.parse_args()
-    rows = []
+    rows, gaps = [], []
     for src in sorted((SKILL / "benchmarks/corpus/sources").glob("*.md")):
         d = SKILL / "benchmarks/renderings" / src.stem
         main_f, cmp_f = d / f"{a.rendering}.md", d / f"{a.compare}.md"
         if not (main_f.exists() and cmp_f.exists()):
+            gaps.append(f"{src.stem}: no {' or '.join(f.name for f in (main_f, cmp_f) if not f.exists())}")
             continue
         m, c = score(src, main_f), score(src, cmp_f)
         rows.append({"source": src.stem, a.rendering: m, a.compare: c})
+        gaps += [f"{src.stem}: {k} of {name} was not scored" for name, r in ((a.rendering, m), (a.compare, c)) for k, v in r.items() if v is None]
     comp_main = [r[a.rendering]["composite"] for r in rows]
     comp_cmp = [r[a.compare]["composite"] for r in rows]
     summary = {
@@ -62,13 +64,18 @@ def main() -> int:
         "mean_retention": mean([r[a.rendering]["retention"] for r in rows]),
         "mean_composite_compare": mean(comp_cmp),
         "wins": sum(1 for x, y in zip(comp_main, comp_cmp) if x is not None and y is not None and x > y),
+        "gaps": gaps,
         "rows": rows,
     }
-    if summary["mean_composite"] is not None and summary["mean_composite_compare"] is not None:
-        summary["margin"] = round(summary["mean_composite"] - summary["mean_composite_compare"], 4)
+    # Only sources with both scores, or the margin would compare different sources.
+    pairs = [(x, y) for x, y in zip(comp_main, comp_cmp) if x is not None and y is not None]
+    if pairs:
+        summary["margin"] = round(mean([x for x, _ in pairs]) - mean([y for _, y in pairs]), 4)
     pathlib.Path(a.json).write_text(json.dumps(summary, indent=2))
     print(json.dumps({k: v for k, v in summary.items() if k != "rows"}))
-    return 0 if rows else 1
+    for g in gaps:
+        print(g, file=sys.stderr)
+    return 0 if rows and not gaps else 1
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ Map structured-gist's three test layers into jevin:
 | pytest | exit 0 | 782 pass, 13 skip, 49 s |
 | smoke | exit 0 and ≥ 87 pass | 87 |
 | lint-examples | exit 0 on 5 examples | pass (splice-to-subtree.md left out: it fails lint today) |
-| corpus-score | scorer runs on all 20 corpus sources | n = 20 |
+| corpus-score | scorer runs on all 20 corpus sources; a missing rendering or score fails it | n = 20 |
 | kg-mean-composite | ≥ 0.70 | 0.7129 |
 | kg-mean-retention | ≥ 0.75 | 0.7608 |
 | kg-beats-direct | margin ≥ 0.10 | 0.1509 (kg wins 18 of 20) |
