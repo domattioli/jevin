@@ -60,7 +60,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
 
   const gates: GateResult[] = [];
   if (o.only !== "checks") {
-    const judge = o.judge ? new BudgetedJudge(o.judge, budget) : undefined;
+    const judge = o.judge ? new BudgetedJudge(o.judge, budget, o.ledgerUsd) : undefined;
     const byId = new Map(checks.map((c) => [c.id, c]));
     for (const spec of p.config.gates) {
       if (spec.enabled === false) continue;
