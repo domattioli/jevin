@@ -31,6 +31,7 @@ const PROXY = /(^|_)PROXY$/i;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Time after a kill for the last output to arrive. */
 const KILL_GRACE_MS = 200;
+const STOP_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /** Child env: the parent's env minus anything that looks like a secret, plus the check's own env. */
 export function childEnv(parent: NodeJS.ProcessEnv, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -70,8 +71,7 @@ export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; 
     child.stderr.setEncoding("utf8").on("data", (d: string) => {
       if (stderr.length < MAX_CAPTURE) stderr += d;
     });
-    const timer = setTimeout(() => {
-      timedOut = true;
+    const kill = () => {
       try {
         process.kill(-child.pid!, "SIGKILL");
       } catch {
@@ -79,13 +79,29 @@ export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; 
       }
       // A process that left the group is still alive and can hold the pipes open. Do not wait for it.
       setTimeout(() => (child.stdout.destroy(), child.stderr.destroy()), KILL_GRACE_MS).unref();
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
     }, Math.min(MAX_TIMER_MS, Math.max(1, opts.timeoutMs)));
-    child.on("error", (e) => {
+    // The command has its own process group, so Ctrl-C in a terminal does not reach it. Take it down too.
+    // Then let the signal do what it does without this listener.
+    const onSignal = (sig: NodeJS.Signals) => {
+      kill();
+      cleanup();
+      if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+    };
+    const cleanup = () => {
       clearTimeout(timer);
+      for (const s of STOP_SIGNALS) process.removeListener(s, onSignal);
+    };
+    for (const s of STOP_SIGNALS) process.on(s, onSignal);
+    child.on("error", (e) => {
+      cleanup();
       resolve({ code: null, stdout, stderr: stderr + String(e), timedOut, cut });
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
+      cleanup();
       resolve({ code, stdout, stderr, timedOut, cut });
     });
   });
