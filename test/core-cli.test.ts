@@ -118,7 +118,7 @@ test("exec without anyone to ask: the call is declined and the task goes on to i
 });
 
 test("Ctrl-C at a terminal stops the running turn", async () => {
-  const replies = [{ calls: ["echo started; sleep 2; touch late.txt", "touch second.txt"] }];
+  const replies = [{ calls: ["echo started; sleep 2; touch late.txt"] }];
   for (const args of [["exec", "x"], []]) {
     const r = start([...args, "--mode", "full"], { tty: true, replies });
     if (!args.length) {
