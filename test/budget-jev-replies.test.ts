@@ -126,6 +126,18 @@ test("the API key never reaches an error message, even when the server or fetch 
     });
 });
 
+test("a call that fails with something other than an Error is still a failed call", async () => {
+  const spec: TranslateSpec = { text: "t", state: { a: "b" }, questions: { q: { type: "noul", instructions: "x" } } };
+  for (const thrown of [null, undefined, "boom", { code: 5 }, Object.create(null)]) {
+    const client = { systemOne: async () => Promise.reject(thrown) } as unknown as SystemOneClient;
+    const failed = (e: Error) => e instanceof JudgeError && /^Jev call failed: ./.test(e.message);
+    await assert.rejects(judge(client, newBudget()).nouls({ a: "b" }, { q: { instructions: "x" } }), failed, String(typeof thrown));
+    await assert.rejects(runSpec(client, spec, newBudget()), failed);
+    const r = await runBatch(client, batchSpec(2), records(2), newBudget(), { retryMs: 0 });
+    assert.deepEqual(Object.keys(r.failed), ["1", "2"]);
+  }
+});
+
 // --- batch ---
 
 const batchSpec = (n: number, max_usd = 1): BatchSpec => ({

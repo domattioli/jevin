@@ -1,6 +1,7 @@
 // Jev adapter (TypeSafe System One). Key comes from TYPESAFE_API_KEY on the machine that runs jevin.
 import fs from "node:fs";
 import path from "node:path";
+import { inspect } from "node:util";
 import { APIConnectionError, APIError, APIUserAbortError, TypeSafeClient, TypeSafeError, type NoulQuestion, type Questions } from "@typesafe-ai/sdk";
 import { type Judge, type NoulSpec, type NoulResult, JudgeError } from "./types.ts";
 import { Budget } from "./budget.ts";
@@ -43,7 +44,8 @@ export function lostTokens(e: unknown, estimate: number): number {
 
 /** The error for a failed call. The server or fetch can repeat the key, whole or cut short, and callers print and save this text. */
 export function callFailed(e: unknown): JudgeError {
-  let text = `Jev call failed: ${(e as Error).message}`;
+  // Anything can be thrown, null too.
+  let text = `Jev call failed: ${e instanceof Error ? e.message : inspect(e)}`;
   const key = process.env.TYPESAFE_API_KEY?.trim() ?? "";
   for (let n = key.length; n >= 8; n--) text = text.replaceAll(key.slice(0, n), "[key]");
   return new JudgeError(text);
