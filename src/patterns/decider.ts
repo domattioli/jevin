@@ -22,6 +22,9 @@ export interface Decider {
   ask(state: Record<string, unknown>, questions: Questions, signal?: AbortSignal): Promise<DecideResult>;
 }
 
+/** Case and line breaks do not matter in a text rule. Every symbol does: "-5" is not "5", and "C++" is not "C#". */
+export const flat = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+
 /** The part of TypeSafeClient this needs. */
 export interface SystemOneLike {
   systemOne(req: { state: Record<string, unknown>; questions: Questions }, opts?: { signal?: AbortSignal }): PromiseLike<{

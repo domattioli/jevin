@@ -1,7 +1,7 @@
 // Ranking with a rubric: Jev labels each item against the query (for example same bug / related /
 // unrelated). Code turns label probabilities into a score and sorts. Jev never sorts.
 import type { Decider, Source } from "./decider.ts";
-import { chunk } from "./decider.ts";
+import { chunk, flat } from "./decider.ts";
 
 export interface RankItem {
   id: string;
@@ -40,13 +40,11 @@ export interface RankOptions {
   threshold?: number;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
 /** Highest score first. Unscored items last. Ties keep input order. */
 export function sortRanked(xs: Ranked[]): Ranked[] {
   return xs
     .map((x, i) => ({ x, i }))
-    .sort((a, b) => (b.x.score ?? -1) - (a.x.score ?? -1) || a.i - b.i)
+    .sort((a, b) => (b.x.score ?? -Infinity) - (a.x.score ?? -Infinity) || a.i - b.i)
     .map((v) => v.x);
 }
 
@@ -55,15 +53,16 @@ export async function rankAgainst(decider: Decider | undefined, query: string, i
   const weight = Object.fromEntries(rubric.map((l) => [l.id, l.weight]));
   const top = rubric.reduce((a, b) => (b.weight > a.weight ? b : a));
   const criteria = Object.fromEntries(rubric.map((l) => [l.id, l.description]));
-  const out = new Map<string, Ranked>();
+  // Keyed by the item, not by its id: two items can have the same id.
+  const out = new Map<RankItem, Ranked>();
   const todo: RankItem[] = [];
   for (const it of items) {
-    if (norm(it.text) === norm(query)) out.set(it.id, { id: it.id, label: top.id, score: top.weight, confidence: null, probabilities: null, source: "rule", reason: "same text as the query" });
+    if (flat(it.text) === flat(query)) out.set(it, { id: it.id, label: top.id, score: top.weight, confidence: null, probabilities: null, source: "rule", reason: "same text as the query" });
     else todo.push(it);
   }
   for (const group of chunk(todo, o.batch ?? 6)) {
     if (!decider) {
-      for (const it of group) out.set(it.id, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason: "judge is off" });
+      for (const it of group) out.set(it, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason: "judge is off" });
       continue;
     }
     const state: Record<string, string> = { query };
@@ -76,13 +75,14 @@ export async function rankAgainst(decider: Decider | undefined, query: string, i
       const r = await decider.ask(state, questions);
       group.forEach((it, i) => {
         const a = r.answers[`label_${i}`];
-        if (a?.type !== "choice") {
-          out.set(it.id, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason: "Jev gave no answer" });
+        if (a?.type !== "choice" || !Object.hasOwn(criteria, a.choice)) {
+          const reason = a?.type === "choice" ? `Jev chose an unknown label "${a.choice}"` : "Jev gave no answer";
+          out.set(it, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason });
           return;
         }
         const score = Object.entries(a.probabilities).reduce((s, [l, p]) => s + p * (weight[l] ?? 0), 0);
         const unsure = a.confidence < (o.threshold ?? 0.5);
-        out.set(it.id, {
+        out.set(it, {
           id: it.id,
           label: a.choice,
           score,
@@ -93,8 +93,8 @@ export async function rankAgainst(decider: Decider | undefined, query: string, i
         });
       });
     } catch (e) {
-      for (const it of group) out.set(it.id, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason: `Jev call failed: ${(e as Error).message}` });
+      for (const it of group) out.set(it, { id: it.id, label: null, score: null, confidence: null, probabilities: null, source: "fallback", reason: `Jev call failed: ${(e as Error).message}` });
     }
   }
-  return sortRanked(items.map((it) => out.get(it.id)!));
+  return sortRanked(items.map((it) => out.get(it)!));
 }

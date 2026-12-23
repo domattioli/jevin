@@ -69,7 +69,8 @@ export async function route(decider: Decider | undefined, input: RouteInput, o: 
 
   // 1. Code rules.
   for (const r of o.routes)
-    if (r.match?.some((m) => m.test(input.message))) return done({ route: r.id, source: "rule", confidence: null, top: [], reason: `rule matched for ${r.id}` });
+    // search, not test: a pattern with the g flag keeps its place between calls and would miss every second message.
+    if (r.match?.some((m) => input.message.search(m) >= 0)) return done({ route: r.id, source: "rule", confidence: null, top: [], reason: `rule matched for ${r.id}` });
   if ((o.sticky ?? true) && input.current && o.routes.some((r) => r.id === input.current))
     return done({ route: input.current, source: "rule", confidence: null, top: [], reason: "thread stays with its current route" });
 
@@ -93,7 +94,7 @@ export async function route(decider: Decider | undefined, input: RouteInput, o: 
       .map(([id, p]) => ({ id, p }))
       .sort((x, y) => y.p - x.p)
       .slice(0, o.topK ?? 3);
-    if (!criteria[a.choice]) return fallback(`Jev chose an unknown route "${a.choice}"`, top, a.confidence);
+    if (!Object.hasOwn(criteria, a.choice)) return fallback(`Jev chose an unknown route "${a.choice}"`, top, a.confidence);
     // 3. Fallback when unsure.
     if (a.confidence < threshold) return fallback(`Jev unsure: ${a.choice} at ${a.confidence.toFixed(2)} < ${threshold}`, top, a.confidence);
     return done({ route: a.choice, source: "jev", confidence: a.confidence, top, reason: `Jev chose ${a.choice} at ${a.confidence.toFixed(2)}` });

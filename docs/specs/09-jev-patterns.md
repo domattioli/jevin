@@ -22,7 +22,7 @@ Labels are named, never positional (`mesh_research`, not `a` or `option_1`).
 | Pattern | Function | Rules | Jev question | Fallback |
 |---|---|---|---|---|
 | Routing | `route(decider, {message, recent?, current?}, {routes, threshold=0.6, topK=3, fallback?, sticky=true})` | regex per route, sticky thread owner | one choice over route ids; state = message + up to 20 recent messages | existing router, or null = ask the user with the top 3 routes |
-| Verification (semantic linter) | `verifyClaims(decider, [{id, claim, passage}], {batch=4})` | empty passage = unsupported; verbatim claim (20+ chars) = supported | 2 nouls per claim: "supported?" and its flip "contradicted or not backed?" | flip disagrees = `unsure`; failed call = `error` |
+| Verification (semantic linter) | `verifyClaims(decider, [{id, claim, passage}], {batch=4})` | empty passage = unsupported; verbatim claim (20+ chars, whole words, every symbol the same) = supported | 2 nouls per claim: "supported?" and its flip "contradicted or not backed?" | flip disagrees = `unsure`; failed call = `error` |
 | Messy extraction | `extractOne(decider, {field, description, text, pattern?\|candidates?})`, `mapToEnum(decider, {field, value, allowed})` | 0 candidates = null; 1 candidate = it; exact enum match | one choice over candidates + `none_of_these` | null (ask a person) |
 | Semantic ranking | `rankAgainst(decider, query, items, {rubric=DUPLICATE_RUBRIC, batch=6, threshold=0.5})` | identical text = top label | one choice per item: same_bug / related / unrelated | low confidence keeps the score but is marked unsure |
 
