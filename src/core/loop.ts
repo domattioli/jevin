@@ -98,7 +98,7 @@ export class Agent {
       return fail(`blocked by policy: ${decision.reason}`);
     }
     try {
-      const output = clip(await tool.run(call.input, { cwd: this.o.cwd, signal }));
+      const output = clip(await tool.run(call.input, { cwd: this.o.cwd, signal, mayUse: this.o.policy.fileCheck(tool, decision) }));
       this.emit({ type: "tool_result", id: call.id, name: call.name, output, isError: false });
       return { type: "tool_result", id: call.id, output };
     } catch (e) {

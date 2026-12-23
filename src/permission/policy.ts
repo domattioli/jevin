@@ -21,6 +21,8 @@ export interface Decision {
   action: Action;
   reason: string;
   source: "rule" | "mode" | "safe-list" | "judge";
+  /** The rule that decided, when source is "rule". */
+  rule?: Rule;
   probabilities?: Record<string, number>;
 }
 
@@ -72,6 +74,20 @@ export class Policy {
     return hit;
   }
 
+  /**
+   * The rules for files that a tool finds by itself in a folder. `call` is the decision on the call, which runs.
+   * So an "ask" rule that decided the call has its yes, for all files it covers. Nobody was asked about any other.
+   */
+  fileCheck(tool: Tool, call: Decision): (file: string) => boolean {
+    const name = tool.spec.name;
+    const canStop = (this.opts.rules ?? []).some((r) => (r.tool === "*" || r.tool === name) && r.action !== "allow");
+    if (!canStop) return () => true;
+    return (file) => {
+      const rule = this.matchRule(name, path.relative(this.opts.workspace, file) || ".", true);
+      return !rule || rule.action === "allow" || (rule.action === "ask" && rule === call.rule);
+    };
+  }
+
   async decide(tool: Tool, input: Record<string, unknown>, signal?: AbortSignal): Promise<Decision> {
     const name = tool.spec.name;
     const target = tool.target(input);
@@ -79,8 +95,8 @@ export class Policy {
     if (rule) {
       const reason = `rule ${rule.tool} ${rule.pattern ?? "*"}`;
       // The caller runs anything that is not "ask" or "deny", so a misspelled action must not get through.
-      if (!["allow", "ask", "deny"].includes(rule.action)) return { action: "deny", reason: `${reason} has the unknown action "${rule.action}"`, source: "rule" };
-      return { action: rule.action, reason, source: "rule" };
+      if (!["allow", "ask", "deny"].includes(rule.action)) return { action: "deny", reason: `${reason} has the unknown action "${rule.action}"`, source: "rule", rule };
+      return { action: rule.action, reason, source: "rule", rule };
     }
 
     const { mode, workspace } = this.opts;

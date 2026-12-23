@@ -3,6 +3,8 @@ import type { JsonSchema, ToolSpec } from "../core/types.ts";
 export interface ToolContext {
   cwd: string;
   signal?: AbortSignal;
+  /** Whether the permission rules let this call use a file that the tool finds by itself, by absolute path. */
+  mayUse?: (file: string) => boolean;
 }
 
 export interface Tool {

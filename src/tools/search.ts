@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
-import { type Tool, ToolError, str } from "./types.ts";
+import { type Tool, type ToolContext, ToolError, str } from "./types.ts";
 import { resolvePath } from "./paths.ts";
 import { clip } from "./bash.ts";
 
@@ -37,14 +37,27 @@ export async function* walk(root: string, unread: string[] = []): AsyncGenerator
   }
 }
 
-/** Files under root up to the cap. `capped` says that there were more: a search must not hide that. */
-async function listFiles(root: string, unread: string[]): Promise<{ files: string[]; capped: boolean }> {
-  const files: string[] = [];
-  for await (const f of walk(root, unread)) {
-    if (files.length === MAX_FILES) return { files, capped: true };
-    files.push(f);
+/**
+ * Files under root up to the cap. `notes` and `unread` say what is missing: a search must not hide that.
+ * Files that the permission rules refuse are left out here, before any pattern is tried, and only counted. A count that
+ * depends on the pattern would let the model guess their names.
+ */
+async function listFiles(root: string, mayUse: ToolContext["mayUse"] = () => true): Promise<{ files: string[]; unread: string[]; notes: string }> {
+  const found: string[] = [];
+  const closed: string[] = [];
+  let notes = "";
+  for await (const f of walk(root, closed)) {
+    if (found.length === MAX_FILES) {
+      notes = CAP_NOTE;
+      break;
+    }
+    found.push(f);
   }
-  return { files, capped: false };
+  const files = found.filter(mayUse);
+  const unread = closed.filter(mayUse);
+  const refused = found.length - files.length + closed.length - unread.length;
+  if (refused) notes += `\n[left out because of permission rules: ${refused} files or folders]`;
+  return { files, unread, notes };
 }
 
 const CAP_NOTE = `\n[stopped after ${MAX_FILES} files; the rest was not searched. Set path to a smaller folder]`;
@@ -121,13 +134,11 @@ export const globTool: Tool = {
     const test = matcher(modelGlob(str(input, "pattern")));
     const stat = await fs.stat(root).catch(() => null);
     if (!stat?.isDirectory()) throw new ToolError(`${stat ? "not a folder" : "no such folder"}: ${root}`);
-    const unread: string[] = [];
-    const { files, capped } = await listFiles(root, unread);
+    const { files, unread, notes } = await listFiles(root, ctx.mayUse);
     const names = files.map((f) => slashes(path.relative(root, f)));
     const ok = test(names);
     const hits = names.filter((_, i) => ok[i]).sort();
-    const notes = (capped ? CAP_NOTE : "") + unreadNote(unread);
-    return clip((hits.length ? hits.join("\n") : "no files match" + literalNote(str(input, "pattern"))) + notes);
+    return clip((hits.length ? hits.join("\n") : "no files match" + literalNote(str(input, "pattern"))) + notes + unreadNote(unread));
   },
 };
 
@@ -166,8 +177,7 @@ export const grepTool: Tool = {
     const stat = await fs.stat(root).catch(() => null);
     if (!stat) throw new ToolError(`no such path: ${root}`);
     if (!stat.isFile() && !stat.isDirectory()) throw new ToolError(`not a file or folder: ${root}`);
-    const unread: string[] = [];
-    let { files, capped } = stat.isFile() ? { files: [root], capped: false } : await listFiles(root, unread);
+    let { files, unread, notes } = stat.isFile() ? { files: [root], unread: [], notes: "" } : await listFiles(root, ctx.mayUse);
     if (only && stat.isFile()) {
       // One file has no path from a searched folder. Use its name, or its path from the work folder.
       if (!only([path.basename(root), slashes(path.relative(ctx.cwd, root))]).includes(true)) files = [];
@@ -178,7 +188,6 @@ export const grepTool: Tool = {
     const test = matcher(re);
     const hits: string[] = [];
     let searched = 0;
-    let notes = capped ? CAP_NOTE : "";
     for (const f of files) {
       if (hits.length > MAX_HITS) {
         notes = `\n[stopped at ${hits.length} hits; other files were not searched. Narrow the pattern, path or glob]` + notes;
