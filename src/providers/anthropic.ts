@@ -27,7 +27,7 @@ export function toAnthropicMessages(messages: Message[]): Anthropic.Beta.BetaMes
     return { role: m.role, content };
   });
   // The API rejects a message without content. A refusal can leave one.
-  return out.filter((m) => m.content.length > 0);
+  return out.filter((m) => m.content?.length);
 }
 
 export function fromAnthropicContent(blocks: Anthropic.Beta.BetaContentBlock[]): Part[] {
