@@ -107,6 +107,7 @@ const CHECK_KEYS = ["id", "run", "pass", "score", "timeoutSec", "cwd", "env", "e
 const GATE_KEYS = ["id", "question", "flip", "expect", "criteria", "flipCriteria", "state", "controls", "needs", "maxChars", "enabled", "note"];
 const BUDGET_KEYS = ["maxSeconds", "maxUsd"];
 const PLOT_KEYS = ["baseline", "title"];
+const SCORE_KEYS: Record<string, string[]> = { exit: ["from"], "json-file": ["from", "file", "path"], "stdout-json": ["from", "path"], "stdout-regex": ["from", "regex"] };
 
 /** Unknown keys are almost always typos ("timeout" for "timeoutSec"). Refuse them. */
 function unknownKeys(obj: Record<string, unknown>, allowed: string[], where: string, out: string[]): void {
@@ -115,6 +116,23 @@ function unknownKeys(obj: Record<string, unknown>, allowed: string[], where: str
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** A number JSON can hold. JSON.parse turns 1e999 into Infinity, which would switch a limit off. */
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+/** `"enabled": "false"` is a string, and code that asks `=== false` would run the item and spend on it. */
+function checkEnabled(v: unknown, where: string, out: string[]): void {
+  if (v !== undefined && typeof v !== "boolean") out.push(`${where}.enabled must be true or false, without quotes`);
+}
+
+function checkCriteria(c: unknown, where: string, out: string[]): void {
+  if (c === undefined) return;
+  if (!isObj(c)) return void out.push(`${where} must be an object with true and false`);
+  unknownKeys(c, ["true", "false"], where, out);
+  for (const k of ["true", "false"]) if (c[k] !== undefined && typeof c[k] !== "string") out.push(`${where}.${k} must be text`);
 }
 
 function checkPass(p: unknown, where: string, out: string[]): void {
@@ -130,6 +148,7 @@ function checkPass(p: unknown, where: string, out: string[]): void {
 function checkScore(s: unknown, where: string, out: string[]): void {
   if (s === undefined) return;
   if (!isObj(s)) return void out.push(`${where}.score must be an object`);
+  if (typeof s.from === "string" && Object.hasOwn(SCORE_KEYS, s.from)) unknownKeys(s, SCORE_KEYS[s.from], `${where}.score`, out);
   switch (s.from) {
     case "exit":
       return;
@@ -153,13 +172,18 @@ function checkScore(s: unknown, where: string, out: string[]): void {
   }
 }
 
-function checkState(st: unknown, where: string, checkIds: Set<string>, out: string[]): void {
+function checkState(st: unknown, where: string, checkIds: Set<string>, off: Set<string>, out: string[]): void {
   if (!isObj(st) || Object.keys(st).length === 0) return void out.push(`${where}.state needs at least one value`);
   for (const [k, v] of Object.entries(st)) {
     if (typeof v === "string") continue;
-    if (isObj(v) && typeof v.file === "string") continue;
+    if (isObj(v) && typeof v.file === "string") {
+      unknownKeys(v, ["file"], `${where}.state.${k}`, out);
+      continue;
+    }
     if (isObj(v) && typeof v.check === "string") {
+      unknownKeys(v, ["check", "stream"], `${where}.state.${k}`, out);
       if (!checkIds.has(v.check)) out.push(`${where}.state.${k} names unknown check "${v.check}"`);
+      else if (off.has(v.check)) out.push(`${where}.state.${k} names check "${v.check}", which is not enabled`);
       if (v.stream !== undefined && v.stream !== "stdout" && v.stream !== "stderr") out.push(`${where}.state.${k}.stream must be stdout or stderr`);
       continue;
     }
@@ -178,19 +202,25 @@ export function validateProject(raw: unknown): ProjectConfig {
   const gates = raw.gates === undefined ? [] : Array.isArray(raw.gates) ? raw.gates : (out.push("gates must be a list"), []);
   const ids = new Set<string>();
   const checkIds = new Set<string>();
+  const offIds = new Set<string>();
   checks.forEach((c: unknown, i: number) => {
     const where = `checks[${i}]`;
     if (!isObj(c)) return void out.push(`${where} must be an object`);
     unknownKeys(c, CHECK_KEYS, where, out);
     if (typeof c.id !== "string" || !ID.test(c.id)) out.push(`${where}.id must be lower-case letters, digits, . _ or -`);
     else if (ids.has(c.id)) out.push(`${where}.id "${c.id}" is used twice`);
-    else (ids.add(c.id), checkIds.add(c.id));
+    else {
+      ids.add(c.id);
+      checkIds.add(c.id);
+      if (c.enabled === false) offIds.add(c.id);
+    }
+    checkEnabled(c.enabled, where, out);
     if (typeof c.run !== "string" || !c.run.trim()) out.push(`${where}.run is required`);
     checkPass(c.pass, where, out);
     checkScore(c.score, where, out);
     if (isObj(c.pass) && (c.pass.min !== undefined || c.pass.max !== undefined) && (c.score === undefined || (isObj(c.score) && c.score.from === "exit")))
       out.push(`${where}.pass has min/max but no score source`);
-    if (c.timeoutSec !== undefined && (typeof c.timeoutSec !== "number" || c.timeoutSec <= 0)) out.push(`${where}.timeoutSec must be a positive number`);
+    if (c.timeoutSec !== undefined && (!isNum(c.timeoutSec) || c.timeoutSec <= 0)) out.push(`${where}.timeoutSec must be a positive number`);
     if (c.cwd !== undefined && (typeof c.cwd !== "string" || !c.cwd)) out.push(`${where}.cwd must be a folder path`);
     if (c.env !== undefined && (!isObj(c.env) || Object.values(c.env).some((v) => typeof v !== "string"))) out.push(`${where}.env must map names to strings`);
   });
@@ -207,7 +237,13 @@ export function validateProject(raw: unknown): ProjectConfig {
     }
     if (typeof g.question === "string" && g.question === g.flip) out.push(`${where}.flip must differ from question`);
     if (g.expect !== undefined && g.expect !== "yes" && g.expect !== "no") out.push(`${where}.expect must be yes or no`);
-    checkState(g.state, where, checkIds, out);
+    checkEnabled(g.enabled, where, out);
+    checkCriteria(g.criteria, `${where}.criteria`, out);
+    checkCriteria(g.flipCriteria, `${where}.flipCriteria`, out);
+    if (g.maxChars !== undefined && !(Number.isInteger(g.maxChars) && (g.maxChars as number) >= 1)) out.push(`${where}.maxChars must be a whole number, 1 or more`);
+    // A gate that is off may name a check that is off. A gate that runs would get no output from it.
+    const off = g.enabled === false ? new Set<string>() : offIds;
+    checkState(g.state, where, checkIds, off, out);
     if (g.controls !== undefined) {
       if (!Array.isArray(g.controls)) out.push(`${where}.controls must be a list`);
       else
@@ -217,20 +253,24 @@ export function validateProject(raw: unknown): ProjectConfig {
           unknownKeys(c, ["id", "state", "expect", "note"], cw, out);
           if (typeof c.id !== "string" || !ID.test(c.id)) out.push(`${cw}.id must be lower-case letters, digits, . _ or -`);
           if (c.expect !== "yes" && c.expect !== "no") out.push(`${cw}.expect must be yes or no`);
-          checkState(c.state, cw, checkIds, out);
+          checkState(c.state, cw, checkIds, off, out);
           if (isObj(c.state) && isObj(g.state)) for (const k of Object.keys(c.state)) if (!(k in g.state)) out.push(`${cw}.state.${k} is not a state key of the gate`);
         });
     }
     if (g.needs !== undefined) {
       if (!Array.isArray(g.needs)) out.push(`${where}.needs must be a list of check ids`);
-      else for (const n of g.needs) if (typeof n !== "string" || !checkIds.has(n)) out.push(`${where}.needs names unknown check "${String(n)}"`);
+      else
+        for (const n of g.needs) {
+          if (typeof n !== "string" || !checkIds.has(n)) out.push(`${where}.needs names unknown check "${String(n)}"`);
+          else if (off.has(n)) out.push(`${where}.needs names check "${n}", which is not enabled`);
+        }
     }
   });
   const b = raw.budget;
   if (!isObj(b)) out.push("budget must be an object with maxSeconds and maxUsd");
   else {
     unknownKeys(b, BUDGET_KEYS, "budget", out);
-    if (typeof b.maxSeconds !== "number" || b.maxSeconds <= 0) out.push("budget.maxSeconds must be a positive number");
+    if (!isNum(b.maxSeconds) || b.maxSeconds <= 0) out.push("budget.maxSeconds must be a positive number");
     if (typeof b.maxUsd !== "number" || b.maxUsd < 0) out.push("budget.maxUsd must be zero or more");
     else if (b.maxUsd > 10) out.push("budget.maxUsd must not pass the $10 total cap");
   }
@@ -240,6 +280,7 @@ export function validateProject(raw: unknown): ProjectConfig {
     unknownKeys(plot, PLOT_KEYS, "plot", out);
     if (plot.baseline !== undefined && (typeof plot.baseline !== "string" || !/^(first|label:.+)$/.test(plot.baseline)))
       out.push('plot.baseline must be "first" or "label:<name>"');
+    if (plot.title !== undefined && typeof plot.title !== "string") out.push("plot.title must be text");
   }
   if (out.length) throw new ConfigError(out);
   return {
