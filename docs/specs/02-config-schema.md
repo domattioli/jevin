@@ -20,6 +20,7 @@ One JSON file per project holds every project fact. Bad files fail early, with e
 ```
 
 Placeholders in `run`, in score files and in gate state: `{workdir}`, `{out}` (this run's folder), `{config_dir}`.
+In `run`, a path with a space or a shell character is quoted for you, inside or outside quotes.
 
 Gate state values: a plain string, `{ "file": "path" }`, or `{ "check": "id", "stream": "stdout" }`.
 

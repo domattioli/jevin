@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckSpec, PassRule, ScoreSpec } from "./schema.ts";
-import { fill } from "./load.ts";
+import { fill, fillCommand } from "./load.ts";
 
 export interface CheckResult {
   id: string;
@@ -27,6 +27,10 @@ const SECRET = /API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|CRED
 const SECRET_VALUE = /:\/\/[^\s/?#]*:[^\s/?#@]+@|^\s*authorization:/i;
 /** Builds cannot reach the network without these, so a proxy URL stays even with a password in it. */
 const PROXY = /(^|_)PROXY$/i;
+/** Node fires a longer timer at once instead of late. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** Time after a kill for the last output to arrive. */
+const KILL_GRACE_MS = 200;
 
 /** Child env: the parent's env minus anything that looks like a secret, plus the check's own env. */
 export function childEnv(parent: NodeJS.ProcessEnv, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -52,16 +56,19 @@ export interface RunOpts {
 }
 
 export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; env?: NodeJS.ProcessEnv }) {
-  return new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>((resolve) => {
+  return new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean; cut: boolean }>((resolve) => {
     const child = spawn("bash", ["-c", cmd], { cwd: opts.cwd, env: opts.env ?? process.env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    child.stdout.on("data", (d: Buffer) => {
-      if (stdout.length < MAX_CAPTURE) stdout += d.toString();
+    let cut = false;
+    // The stream decodes, so a character that is split over two chunks stays whole.
+    child.stdout.setEncoding("utf8").on("data", (d: string) => {
+      if (stdout.length < MAX_CAPTURE) stdout += d;
+      else cut = true;
     });
-    child.stderr.on("data", (d: Buffer) => {
-      if (stderr.length < MAX_CAPTURE) stderr += d.toString();
+    child.stderr.setEncoding("utf8").on("data", (d: string) => {
+      if (stderr.length < MAX_CAPTURE) stderr += d;
     });
     const timer = setTimeout(() => {
       timedOut = true;
@@ -70,14 +77,16 @@ export function runCommand(cmd: string, opts: { cwd: string; timeoutMs: number; 
       } catch {
         child.kill("SIGKILL");
       }
-    }, Math.max(1, opts.timeoutMs));
+      // A process that left the group is still alive and can hold the pipes open. Do not wait for it.
+      setTimeout(() => (child.stdout.destroy(), child.stderr.destroy()), KILL_GRACE_MS).unref();
+    }, Math.min(MAX_TIMER_MS, Math.max(1, opts.timeoutMs)));
     child.on("error", (e) => {
       clearTimeout(timer);
-      resolve({ code: null, stdout, stderr: stderr + String(e), timedOut });
+      resolve({ code: null, stdout, stderr: stderr + String(e), timedOut, cut });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolve({ code, stdout, stderr, timedOut });
+      resolve({ code, stdout, stderr, timedOut, cut });
     });
   });
 }
@@ -99,7 +108,17 @@ function toNumber(v: unknown): number | null {
   return null;
 }
 
-export function extractScore(spec: ScoreSpec | undefined, r: { code: number | null; stdout: string }, cwd: string, vars: Record<string, string>): { score: number | null; why?: string } {
+/** Changes when the file is written again, even with the same content. Undefined = no readable file. */
+function stamp(file: string): string | undefined {
+  try {
+    const s = fs.statSync(file, { bigint: true });
+    return [s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":");
+  } catch {
+    return undefined;
+  }
+}
+
+export function extractScore(spec: ScoreSpec | undefined, r: { code: number | null; stdout: string; cut?: boolean }, cwd: string, vars: Record<string, string>): { score: number | null; why?: string } {
   if (!spec || spec.from === "exit") return { score: r.code };
   try {
     if (spec.from === "json-file") {
@@ -107,11 +126,15 @@ export function extractScore(spec: ScoreSpec | undefined, r: { code: number | nu
       const v = toNumber(getPath(JSON.parse(fs.readFileSync(f, "utf8")), spec.path));
       return v === null ? { score: null, why: `no number at ${spec.path} in ${path.basename(f)}` } : { score: v };
     }
+    const why = `stdout passed ${MAX_CAPTURE / 1_000_000} MB and was cut there`;
     if (spec.from === "stdout-json") {
+      if (r.cut) return { score: null, why };
       const v = toNumber(getPath(JSON.parse(r.stdout), spec.path));
       return v === null ? { score: null, why: `no number at ${spec.path} in stdout` } : { score: v };
     }
     const m = new RegExp(spec.regex, "m").exec(r.stdout);
+    // No match, or a match that ends at the cut: the number may go on, or come later.
+    if (r.cut && (!m || m.index + m[0].length === r.stdout.length)) return { score: null, why };
     const v = m ? toNumber(m[1] ?? m[0]) : null;
     return v === null ? { score: null, why: "regex found no number in stdout" } : { score: v };
   } catch (e) {
@@ -135,11 +158,15 @@ export async function runCheck(spec: CheckSpec, opts: RunOpts): Promise<CheckRes
   const limit = Math.min(opts.timeoutMs, (spec.timeoutSec ?? Infinity) * 1000);
   const cwd = spec.cwd ? path.resolve(opts.cwd, fill(spec.cwd, opts.vars)) : opts.cwd;
   const env = childEnv(opts.env ?? process.env, Object.fromEntries(Object.entries(spec.env ?? {}).map(([k, v]) => [k, fill(v, opts.vars)])));
-  const r = await runCommand(fill(spec.run, opts.vars), { cwd, timeoutMs: limit, env });
+  const scoreFile = spec.score?.from === "json-file" ? path.resolve(cwd, fill(spec.score.file, opts.vars)) : undefined;
+  const before = scoreFile && stamp(scoreFile);
+  const r = await runCommand(fillCommand(spec.run, opts.vars), { cwd, timeoutMs: limit, env });
   const ms = Date.now() - t0;
   const base = { id: spec.id, exitCode: r.code, ms, stdout: r.stdout, stderr: r.stderr };
   if (r.timedOut) return { ...base, outcome: "fail", reason: `timeout after ${Math.round(limit / 1000)}s`, score: null, tail: tail(r.stdout, r.stderr) };
-  const { score, why } = extractScore(spec.score, r, cwd, opts.vars);
+  // A command that failed and left the score file as it was did not make that score. It is from an earlier run.
+  const stale = r.code !== 0 && spec.pass.exit === undefined && scoreFile && before && before === stamp(scoreFile);
+  const { score, why } = stale ? { score: null, why: `exit ${r.code}, and ${path.basename(scoreFile)} is from before this run` } : extractScore(spec.score, r, cwd, opts.vars);
   const d = decide(spec.pass, r.code, score);
   let reason = !d.pass && why ? `${d.reason} (${why})` : d.reason;
   if (r.code === 127) reason += " (command not found)";
