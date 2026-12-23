@@ -29,7 +29,7 @@ export function provenance(configFile: string, workdir: string): Provenance {
     configSha256: crypto.createHash("sha256").update(fs.readFileSync(configFile)).digest("hex"),
     workdirCommit: commit,
     workdirDirty: status === null ? null : status.length > 0,
-    jevinCommit: git(path.dirname(new URL(import.meta.url).pathname), ["rev-parse", "HEAD"]),
+    jevinCommit: git(import.meta.dirname, ["rev-parse", "HEAD"]),
     node: process.version,
   };
 }
