@@ -38,6 +38,19 @@ export interface JevDeciderOptions {
   client?: SystemOneLike;
 }
 
+const isProb = (x: unknown): boolean => typeof x === "number" && x >= 0 && x <= 1;
+
+/** Why an answer cannot be used, or null. A missing or out-of-range number must not reach a threshold: null and -5 would read as "no". */
+function badAnswer(a: Answer): string | null {
+  if (a.type === "noul") return isProb(a.noul) ? null : `noul ${a.noul}`;
+  if (!isProb(a.confidence)) return `confidence ${a.confidence}`;
+  if (!a.probabilities || typeof a.probabilities !== "object") return "no probabilities";
+  const bad = Object.entries(a.probabilities).find(([, p]) => !isProb(p));
+  if (bad) return `probability ${bad[1]} for "${bad[0]}"`;
+  if (a.type === "score" && !Number.isFinite(a.score)) return `score ${a.score}`;
+  return null;
+}
+
 export class JevDecider implements Decider {
   private client: SystemOneLike | undefined;
   private readonly opts: JevDeciderOptions;
@@ -68,6 +81,8 @@ export class JevDecider implements Decider {
     for (const [name, q] of Object.entries(questions)) {
       const a = r.answers[name] as Answer | undefined;
       if (!a || a.type !== q.type) throw new JudgeError(`Jev gave no ${q.type} answer for "${name}"`);
+      const bad = badAnswer(a);
+      if (bad) throw new JudgeError(`Jev gave an unusable ${q.type} answer for "${name}": ${bad}`);
       answers[name] = a;
     }
     if (this.opts.logFile) {

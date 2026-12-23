@@ -86,6 +86,8 @@ async function ask(spec: GateSpec, judge: Judge, state: Record<string, string>, 
   const p = r.answers.question;
   const pFlip = r.answers.flip;
   if (typeof p !== "number" || typeof pFlip !== "number") throw new JudgeError("judge gave no answer");
+  // Outside 0 to 1 is not a probability. Without this, -5 reads as "no" and 7 as "yes". NaN fails here too.
+  for (const x of [p, pFlip]) if (!(x >= 0 && x <= 1)) throw new JudgeError(`judge gave ${x}, which is not a probability`);
   return { p, pFlip, model: r.model, ...decideGate(expect, p, pFlip) };
 }
 
