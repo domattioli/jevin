@@ -22,6 +22,9 @@ export const writeTool: Tool = {
   async run(input, ctx) {
     const file = resolvePath(ctx.cwd, str(input, "path"));
     try {
+      // A write to a named pipe blocks until something reads from it.
+      const stat = await fs.stat(file).catch(() => null);
+      if (stat && !stat.isFile()) throw new Error(stat.isDirectory() ? "it is a folder" : "not a regular file");
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, str(input, "content"), "utf8");
     } catch (e) {
