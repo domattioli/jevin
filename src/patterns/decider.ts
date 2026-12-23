@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { TypeSafeClient, type Questions } from "@typesafe-ai/sdk";
 import { Budget } from "../judge/budget.ts";
+import { callFailed, lostTokens, reportedTokens } from "../judge/jev.ts";
 import { JudgeError } from "../judge/types.ts";
 
 export type Answer =
@@ -69,17 +70,22 @@ export class JevDecider implements Decider {
 
   async ask(state: Record<string, unknown>, questions: Questions, signal?: AbortSignal): Promise<DecideResult> {
     const request = { state, questions };
-    this.opts.budget.check(Budget.estimateTokens(request));
+    const estimate = Budget.estimateTokens(request);
+    this.opts.budget.check(estimate);
     let r;
     try {
       r = await this.getClient().systemOne(request, { signal });
     } catch (e) {
-      throw new JudgeError(`Jev call failed: ${(e as Error).message}`);
+      const lost = lostTokens(e, estimate);
+      if (lost) this.opts.budget.record(lost);
+      throw callFailed(e);
     }
-    this.opts.budget.record(r.usage.input_tokens ?? Budget.estimateTokens(request));
+    const inputTokens = reportedTokens(r);
+    // Unknown usage: charge the estimate so the cap still holds.
+    this.opts.budget.record(inputTokens ?? estimate);
     const answers: Record<string, Answer> = {};
     for (const [name, q] of Object.entries(questions)) {
-      const a = r.answers[name] as Answer | undefined;
+      const a = r?.answers?.[name] as Answer | undefined;
       if (!a || a.type !== q.type) throw new JudgeError(`Jev gave no ${q.type} answer for "${name}"`);
       const bad = badAnswer(a);
       if (bad) throw new JudgeError(`Jev gave an unusable ${q.type} answer for "${name}": ${bad}`);
@@ -89,7 +95,7 @@ export class JevDecider implements Decider {
       fs.mkdirSync(path.dirname(this.opts.logFile), { recursive: true });
       fs.appendFileSync(this.opts.logFile, JSON.stringify({ at: new Date().toISOString(), model: r.model, request, answers, usage: r.usage }) + "\n");
     }
-    return { answers, model: r.model, inputTokens: r.usage.input_tokens };
+    return { answers, model: r.model, inputTokens };
   }
 }
 
