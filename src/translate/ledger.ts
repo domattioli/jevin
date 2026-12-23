@@ -18,6 +18,28 @@ export interface ActionsTotals {
 
 const NUM = String.raw`(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)`;
 
+/** ask-jev.ts prints this line, then its result as one line of JSON. */
+const isMark = (line: string) => /(^|\s)JSON:\s*$/.test(line);
+
+/** False for a run that stopped before it had a result, such as a bad spec. */
+export function hasResult(log: string): boolean {
+  return log.split("\n").some(isMark);
+}
+
+/** The totals part of the result line. The rest of the log, and of the result, repeats text from the spec. */
+function totalsText(log: string): string {
+  const lines = log.split("\n");
+  const mark = lines.findLastIndex(isMark);
+  if (mark < 0) return log;
+  const line = lines[mark + 1] ?? "";
+  try {
+    const result = JSON.parse(line.slice(line.indexOf("{"))) as { costs?: unknown };
+    return JSON.stringify(result.costs ?? result);
+  } catch (e) {
+    throw new Error(`Actions log has no readable JSON result: ${(e as Error).message}`);
+  }
+}
+
 function lastNumber(log: string, key: string): number {
   const re = new RegExp(`"${key}"\\s*:\\s*${NUM}`, "g");
   let found: string | undefined;
@@ -30,9 +52,10 @@ function lastNumber(log: string, key: string): number {
 
 /** Read the totals from the `JSON:` output of ask-jev.ts. Log lines carry job, step and time prefixes. */
 export function parseActionsLog(log: string): ActionsTotals {
-  const calls = lastNumber(log, "ledgerCalls");
+  const text = totalsText(log);
+  const calls = lastNumber(text, "ledgerCalls");
   if (!Number.isInteger(calls)) throw new Error(`Actions log gave a non-integer "ledgerCalls": ${calls}`);
-  return { spentUsd: lastNumber(log, "spentUsdTotal"), calls };
+  return { spentUsd: lastNumber(text, "spentUsdTotal"), calls };
 }
 
 function base(ledger: SharedLedger | undefined): SharedLedger {
@@ -43,6 +66,7 @@ function base(ledger: SharedLedger | undefined): SharedLedger {
 export function mergeActions(ledger: SharedLedger | undefined, actions: ActionsTotals & { runId: string }): SharedLedger {
   const l = base(ledger);
   const prev = l.actions ?? { spentUsd: 0, calls: 0, runId: "" };
+  if (!Number.isFinite(prev.spentUsd) || !Number.isFinite(prev.calls)) throw new Error("the ledger's sync mark (actions) has no valid totals. Fix it; not merging.");
   if (actions.spentUsd < prev.spentUsd || actions.calls < prev.calls) {
     throw new Error(
       `Actions total went down (run ${actions.runId}: $${actions.spentUsd}, ${actions.calls} calls; last sync run ${prev.runId}: $${prev.spentUsd}, ${prev.calls} calls). Not merging.`,

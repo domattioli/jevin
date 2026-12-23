@@ -30,7 +30,7 @@ Setup, once:
 
 1. Put `JEV_API_KEY` in an env file that git ignores. Default: `$HOME/Projects/.env`. Set `JEVIN_ENV_FILE` to use another file. If the file sits in a git repo, the script refuses when git tracks it or does not ignore it.
 2. Sign in to `gh` (the sync reads Actions logs).
-3. Run `npm run ledger:sync`. It needs at least one successful `jev-ask` run in Actions.
+3. Run `npm run ledger:sync`. It needs at least one `jev-ask` run with a result in Actions.
 
 Each run:
 
@@ -47,7 +47,7 @@ npm run ask:local -- examples/smoke.json
 
 - The local ledger is `.jevin/budget.json` (gitignored, same format as the Actions ledger). It has one extra field, `actions`: the last synced Actions total (`spentUsd`, `calls`, `runId`).
 - `spentUsd` and `calls` in that file hold the combined total (Actions + local). The $10 check works on the combined total.
-- `npm run ledger:sync` reads the newest successful `jev-ask` run log, takes its ledger total, and adds only what is new since the last sync. Syncing the same run twice changes nothing. A lower Actions total than last time is an error.
+- `npm run ledger:sync` reads the newest `jev-ask` run log that has a result (a failed run can have spent too), takes its ledger total, and adds only what is new since the last sync. Syncing the same run twice changes nothing. A lower Actions total than last time is an error.
 - Sync warns if the newest `jev-ledger-` cache belongs to a different run. Then another workflow spent after the run it read, and the synced total may be low.
 - Run `ledger:sync` before a local run if Actions spent since the last sync. After any Actions run, sync again.
 - `jevin judge` run in other folders keeps its own ledger there. This cap does not see it.

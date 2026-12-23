@@ -1,10 +1,10 @@
 // Fold the Actions spend into the local ledger (.jevin/budget.json) so one cap covers both.
-// Needs `gh` signed in. Reads one run log. Makes no Jev call.
-import fs from "node:fs";
+// Needs `gh` signed in. Reads the newest run log that has a result. Makes no Jev call.
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { actionsBudgetUsd, localOnlyUsd, mergeActions, parseActionsLog, type SharedLedger } from "../src/translate/ledger.ts";
+import { readLedger, updateLedger } from "../src/judge/budget.ts";
+import { actionsBudgetUsd, hasResult, localOnlyUsd, mergeActions, parseActionsLog, type SharedLedger } from "../src/translate/ledger.ts";
 
 const REPO = "domattioli/jevin";
 const WORKFLOW = "jev-ask.yml";
@@ -16,27 +16,23 @@ function gh(args: string[]): string {
 }
 
 // An unreadable ledger is an error, never a reset.
-let existing: SharedLedger | undefined;
-if (fs.existsSync(file)) {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (e) {
-    throw new Error(`cannot read ${file}: ${(e as Error).message}. Fix or move it; not resetting.`);
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${file} is not a JSON object. Not resetting.`);
-  existing = parsed as SharedLedger;
-}
+readLedger(file);
 
 const runs = JSON.parse(
   gh(["run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--status", "completed", "--limit", "50", "--json", "databaseId,conclusion,createdAt"]),
 ) as { databaseId: number; conclusion: string; createdAt: string }[];
-const ok = runs.filter((r) => r.conclusion === "success").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-if (!ok[0]) throw new Error(`no successful ${WORKFLOW} run found in the last 50 completed runs`);
-const runId = String(ok[0].databaseId);
-
-const totals = parseActionsLog(gh(["run", "view", runId, "--repo", REPO, "--log"]));
-const merged = mergeActions(existing, { ...totals, runId });
+// A failed run counts too: a batch exits 1 when one record has no answer, after it paid for all the others.
+const ended = runs.filter((r) => r.conclusion === "success" || r.conclusion === "failure").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+let runId: string | undefined;
+let log = "";
+for (const r of ended) {
+  log = gh(["run", "view", String(r.databaseId), "--repo", REPO, "--log"]);
+  if (r.conclusion === "failure" && !hasResult(log)) continue;
+  runId = String(r.databaseId);
+  break;
+}
+if (!runId) throw new Error(`no ${WORKFLOW} run with a result found in the last 50 completed runs`);
+const actions = { ...parseActionsLog(log), runId };
 
 const caches = JSON.parse(gh(["cache", "list", "--repo", REPO, "--key", CACHE_PREFIX, "--limit", "100", "--json", "key,createdAt"])) as {
   key: string;
@@ -50,8 +46,8 @@ if (newestRun && newestRun !== runId) {
   );
 }
 
-fs.mkdirSync(path.dirname(file), { recursive: true });
-fs.writeFileSync(file, JSON.stringify(merged, null, 2));
+// Merge into the ledger as it is now: a local call may have been recorded since the check above.
+const merged = updateLedger(file, (now) => mergeActions(now as SharedLedger | undefined, actions));
 
 const usd = (n: number) => "$" + n.toFixed(6);
 console.log(`synced from Actions run ${runId}`);
