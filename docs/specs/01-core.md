@@ -37,7 +37,9 @@ Steps in one run:
 4. Run each enabled gate in file order (spec 04). A gate can read a check's output.
 5. Record provenance: SHA-256 of the config file, the project's git commit and whether it has uncommitted changes, jevin's commit, Node version.
 6. Write `result.json` in the run folder. Append one line to `stateDir/history.jsonl`.
-7. Exit 0 only when every counted item passed.
+7. Exit 0 only when at least one item counted and every counted item passed.
+
+`jevin project gates` with the judge off is an error (exit 2). So is a `--judge` value other than `jev` or `none`.
 
 ## Acceptance tests
 

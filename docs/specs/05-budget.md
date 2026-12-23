@@ -12,6 +12,7 @@ No run goes past its time or its spend. No set of runs goes past $10 total.
    - Time: each check gets at most the time left. When time is up, the rest are "skipped".
    - Spend: before each Jev call, estimate the cost. If the run would pass `maxUsd`, do not call. The gate is "skipped".
 2. **Global ledger** (`.jevin/budget.json`): total spend across all runs and workflows. Cap = $10 (lower with `--cap-usd`).
+   A cap that is not a number of zero or more is an error (exit 2), not "no cap".
    The ledger is checked before each call and written after it. In GitHub Actions the ledger is carried between runs in the cache.
 
 Price: Jev input $0.042 per million tokens. Output is free. Unknown usage is charged at the estimate.
