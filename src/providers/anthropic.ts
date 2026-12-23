@@ -40,7 +40,8 @@ export function fromAnthropicContent(blocks: Anthropic.Beta.BetaContentBlock[]):
 function mapStop(s: string | null): StopReason {
   if (s === "end_turn" || s === "stop_sequence") return "end";
   if (s === "tool_use") return "tool_use";
-  if (s === "max_tokens") return "max_tokens";
+  // Both mean the output was cut off, so a tool call in it can be half-written.
+  if (s === "max_tokens" || s === "model_context_window_exceeded") return "max_tokens";
   if (s === "refusal") return "refusal";
   return "other";
 }
