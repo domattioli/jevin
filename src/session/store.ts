@@ -16,17 +16,32 @@ export class SessionStore {
   private entries = new Map<string, Entry>();
   /** The current tip of the conversation. */
   leaf: string | null = null;
+  /** The file ends in the middle of a line, so the next entry needs a line break first. */
+  private midLine = false;
 
   constructor(file: string) {
     this.file = file;
-    if (fs.existsSync(file)) {
-      for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-        if (!line.trim()) continue;
-        const e = JSON.parse(line) as Entry;
-        this.entries.set(e.id, e);
-        this.leaf = e.id;
+    if (!fs.existsSync(file)) return;
+    const text = fs.readFileSync(file, "utf8");
+    this.midLine = text !== "" && !text.endsWith("\n");
+    text.split("\n").forEach((line, i) => {
+      if (!line.trim()) return;
+      let e: Entry;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        // A crash in the middle of a write leaves one such line. If a later entry needs it, the parent check fails.
+        process.emitWarning(`${file}:${i + 1}: skipped a broken session line`);
+        return;
       }
-    }
+      if (typeof e?.id !== "string" || !Array.isArray(e.message?.content)) throw new Error(`${file}:${i + 1}: not a session entry`);
+      // A parent is always written before its child. This also rules out a loop.
+      if (this.entries.has(e.id) || (e.parentId !== null && !this.entries.has(e.parentId)))
+        throw new Error(`${file}:${i + 1}: damaged session, the entry before this one is missing or out of order`);
+      this.entries.set(e.id, e);
+      this.leaf = e.id;
+    });
+    if (text.trim() && !this.leaf) throw new Error(`${file} is not a session file`);
   }
 
   static newFile(dir: string): string {
@@ -37,7 +52,8 @@ export class SessionStore {
   append(message: Message): Entry {
     const e: Entry = { id: randomUUID(), parentId: this.leaf, at: new Date().toISOString(), message };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.appendFileSync(this.file, JSON.stringify(e) + "\n");
+    fs.appendFileSync(this.file, (this.midLine ? "\n" : "") + JSON.stringify(e) + "\n");
+    this.midLine = false;
     this.entries.set(e.id, e);
     this.leaf = e.id;
     return e;
