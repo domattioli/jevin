@@ -11,7 +11,8 @@ export interface ServiceConfig {
 }
 
 export function scrub(text: string, secret: string): string {
-  return secret ? text.split(secret).join("[key]") : text;
+  const key = secret.trim(); // fetch sends header values without outer whitespace
+  return key ? text.split(key).join("[key]") : text;
 }
 
 export async function callJson(
@@ -24,6 +25,7 @@ export async function callJson(
   const timeout = AbortSignal.timeout(cfg.timeoutMs ?? 30_000);
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   let res: Response;
+  let text: string;
   try {
     res = await f(url, {
       method: init.method,
@@ -31,11 +33,12 @@ export async function callJson(
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       signal,
     });
+    text = await res.text();
   } catch (e) {
     throw new ToolError(scrub(`${service}: request failed: ${(e as Error).message}`, cfg.apiKey));
   }
-  const text = await res.text();
-  if (!res.ok) throw new ToolError(scrub(`${service}: HTTP ${res.status}: ${text.slice(0, 300)}`, cfg.apiKey));
+  // Scrub before the cut: a key across the cut would leave its first part.
+  if (!res.ok) throw new ToolError(`${service}: HTTP ${res.status}: ${scrub(text, cfg.apiKey).slice(0, 300)}`);
   try {
     return text ? JSON.parse(text) : {};
   } catch {
