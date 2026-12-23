@@ -21,10 +21,10 @@ function node(script: string, cwd: string) {
 test("bash timeout kills child processes and returns on time", async () => {
   const cwd = tmpdir();
   const t0 = Date.now();
-  const out = await bashTool.run({ command: "(sleep 3; touch survived) & sleep 6", timeout_ms: 200 }, { cwd });
+  const out = await bashTool.run({ command: "(sleep 1; touch survived) & sleep 6", timeout_ms: 200 }, { cwd });
   assert.ok(Date.now() - t0 < 2500, `took ${Date.now() - t0} ms`);
   assert.match(out, /timed out after 200 ms/);
-  await sleep(3500);
+  await sleep(1500);
   assert.equal(fs.existsSync(path.join(cwd, "survived")), false);
 });
 
@@ -48,9 +48,9 @@ test("bash abort kills child processes and is reported as an abort", async () =>
   const cwd = tmpdir();
   const ac = new AbortController();
   setTimeout(() => ac.abort(), 200);
-  const run = bashTool.run({ command: "(sleep 2; touch survived) & sleep 6" }, { cwd, signal: ac.signal });
+  const run = bashTool.run({ command: "(sleep 1; touch survived) & sleep 6" }, { cwd, signal: ac.signal });
   await assert.rejects(run, (e: Error) => e instanceof ToolError && /^aborted/.test(e.message));
-  await sleep(2500);
+  await sleep(1500);
   assert.equal(fs.existsSync(path.join(cwd, "survived")), false);
   await assert.rejects(bashTool.run({ command: "touch ran" }, { cwd, signal: ac.signal }), /did not run/);
   assert.equal(fs.existsSync(path.join(cwd, "ran")), false);
@@ -58,12 +58,12 @@ test("bash abort kills child processes and is reported as an abort", async () =>
 
 test("a signal that ends jevin also ends the running command", async () => {
   const cwd = tmpdir();
-  const child = node(`await bashTool.run({ command: "touch started; (sleep 2; touch survived) & sleep 6" }, { cwd: process.cwd() });`, cwd);
+  const child = node(`await bashTool.run({ command: "touch started; (sleep 1; touch survived) & sleep 6" }, { cwd: process.cwd() });`, cwd);
   for (let i = 0; i < 500 && !fs.existsSync(path.join(cwd, "started")); i++) await sleep(20);
   const ended = new Promise((resolve) => child.on("exit", (_code, signal) => resolve(signal)));
   child.kill("SIGINT");
   assert.equal(await ended, "SIGINT");
-  await sleep(2500);
+  await sleep(1500);
   assert.equal(fs.existsSync(path.join(cwd, "survived")), false);
 });
 
