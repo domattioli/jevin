@@ -33,6 +33,9 @@ Gate state values: a plain string, `{ "file": "path" }`, or `{ "check": "id", "s
 - `budget.maxUsd` is at most 10.
 - Unknown keys are refused at every level. They are almost always typos (`timeout` for `timeoutSec`).
 - A gate's `needs` must name real checks.
+- A gate that runs must not name a check with `enabled: false`, in `needs` or in state.
+- `enabled` is `true` or `false`, not a string. `maxChars` is a whole number, 1 or more. Limits are finite numbers.
+- `criteria` and `flipCriteria` hold only `true` and `false`, both text.
 
 ## Editor help
 
