@@ -21,12 +21,19 @@ export interface CheckResult {
 
 const MAX_CAPTURE = 2_000_000;
 const TAIL = 1500;
-const SECRET = /(API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i;
+/** Names that hold a secret. The short words count only at the end of a name, so PATH, PWD, GIT_ASKPASS, SSH_AUTH_SOCK and GIT_CONFIG_KEY_0 stay. */
+const SECRET = /API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|CREDS|PRIVATE_KEY|ACCESS_KEY|CONNECTION_STRING|WEBHOOK|(^|_)(KEY|PAT|PASS|AUTH)$|_PWD$/i;
+/** Values that hold a secret under any name: a URL with a password (DATABASE_URL), or an Authorization header. */
+const SECRET_VALUE = /:\/\/[^\s/?#]*:[^\s/?#@]+@|^\s*authorization:/i;
+/** Builds cannot reach the network without these, so a proxy URL stays even with a password in it. */
+const PROXY = /(^|_)PROXY$/i;
 
 /** Child env: the parent's env minus anything that looks like a secret, plus the check's own env. */
 export function childEnv(parent: NodeJS.ProcessEnv, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(parent)) if (!SECRET.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(parent)) if (!SECRET.test(k) && (PROXY.test(k) || !SECRET_VALUE.test(v ?? ""))) env[k] = v;
+  // git refuses to start when GIT_CONFIG_COUNT names a pair that was removed. Without the count it ignores the pairs.
+  if (Object.keys(parent).some((k) => /^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(k) && !(k in env))) delete env.GIT_CONFIG_COUNT;
   return { ...env, ...extra };
 }
 

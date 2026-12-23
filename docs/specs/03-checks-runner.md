@@ -23,7 +23,10 @@ decide(rule, exitCode, score): { pass, reason }        // pure
 - Timeout = the smaller of the check's `timeoutSec` and the run's time left. On timeout the whole process group is killed. Result: fail.
 - Output capture stops at 2 MB per stream.
 - Optional `cwd`: a subfolder of workdir. Optional `env`: extra variables (placeholders allowed).
-- Security: project commands never get jevin's secrets. Any variable whose name contains API_KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL is removed from the child env. A check that needs one must name it in its own `env`.
+- Security: project commands never get jevin's secrets. A check that needs one must name it in its own `env`. Removed from the child env:
+  - names that contain API_KEY, TOKEN, SECRET, PASSWORD, PASSWD, PASSPHRASE, CREDENTIAL, CREDS, PRIVATE_KEY, ACCESS_KEY, CONNECTION_STRING or WEBHOOK;
+  - names that end in the word KEY, PAT, PASS, AUTH or `_PWD` (`GH_PAT`, `MY_KEY`, `MYSQL_PWD`; not `PATH`, `PWD` or `GIT_ASKPASS`);
+  - any other variable whose value is a URL with a password (`DATABASE_URL`) or an Authorization header. Proxy variables stay, because builds need them.
 - A failed check keeps the last 1500 characters of its output in history (`tail`), so the reason is visible without the run folder.
 - Exit 127 is reported as "command not found".
 
