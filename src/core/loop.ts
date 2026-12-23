@@ -18,6 +18,31 @@ export interface AgentOptions {
   maxSteps?: number;
 }
 
+/**
+ * The history to send. Model APIs reject one in which a tool call has no result in the next message. A cut-off
+ * response, a stopped turn or a crash can leave such a call, so it gets an error result here. The session keeps
+ * what really happened.
+ */
+export function answerCalls(messages: Message[]): Message[] {
+  const out: Message[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    out.push(m);
+    if (m.role !== "assistant") continue;
+    const next = messages[i + 1]?.role === "user" ? messages[i + 1] : undefined;
+    const answered = new Set(next?.content.flatMap((p) => (p.type === "tool_result" ? [p.id] : [])));
+    const missing = m.content.flatMap((p): Part[] =>
+      p.type === "tool_call" && !answered.has(p.id)
+        ? [{ type: "tool_result", id: p.id, output: "no result: the turn stopped before this call finished", isError: true }]
+        : [],
+    );
+    if (!missing.length) continue;
+    out.push({ role: "user", content: [...missing, ...(next?.content ?? [])] });
+    if (next) i++;
+  }
+  return out;
+}
+
 export class Agent {
   private readonly o: AgentOptions;
   private readonly byName: Map<string, Tool>;
@@ -39,8 +64,9 @@ export class Agent {
       if (signal?.aborted) return this.emit({ type: "turn_end", reason: "aborted" });
       let res;
       try {
-        res = await provider.complete({ system, messages: session.path(), tools: this.o.tools.map((t) => t.spec), signal });
+        res = await provider.complete({ system, messages: answerCalls(session.path()), tools: this.o.tools.map((t) => t.spec), signal });
       } catch (e) {
+        if (signal?.aborted) return this.emit({ type: "turn_end", reason: "aborted" });
         return this.emit({ type: "turn_end", reason: "error", detail: (e as Error).message });
       }
       const assistant: Message = { role: "assistant", content: res.content, ...(res.raw ? { raw: res.raw } : {}) };
