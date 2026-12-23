@@ -46,10 +46,19 @@ export function validateBatch(raw: unknown): BatchSpec {
   if (ids.some((i) => typeof i !== "string" || !/^\d{1,9}$/.test(i))) throw new SpecError("pubmed_ids must be strings of digits");
   if (new Set(ids).size !== ids.length) throw new SpecError("pubmed_ids has duplicates");
   if (typeof s.rule !== "string" || !s.rule.trim()) throw new SpecError("rule is required");
-  if (!s.question?.instructions?.trim() || !s.question.criteria?.true || !s.question.criteria?.false)
-    throw new SpecError("question needs instructions and both criteria");
+  const q = s.question as (BatchSpec["question"] & { type?: unknown }) | undefined;
+  const isText = (t: unknown) => typeof t === "string" && !!t.trim();
+  if (!q || !isText(q.instructions) || !isText(q.criteria?.true) || !isText(q.criteria?.false))
+    throw new SpecError("question needs instructions and both criteria, as text");
+  if (q.type !== undefined && q.type !== "noul") throw new SpecError("a batch question is always yes/no: leave type out, or set it to noul");
+  if (s.model !== undefined && !isText(s.model)) throw new SpecError("model must be a string");
   if (typeof s.max_usd !== "number" || !(s.max_usd > 0 && s.max_usd <= 1)) throw new SpecError("max_usd must be over 0 and at most 1");
   return s as BatchSpec;
+}
+
+/** One bad code in one record must not end the batch: String.fromCodePoint throws over 0x10FFFF. */
+function char(code: number): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
 }
 
 function clean(s: string): string {
@@ -57,7 +66,7 @@ function clean(s: string): string {
   return s
     .replace(/<[^>]+>/g, "")
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|amp));/gi, (_, d, h, n) =>
-      d ? String.fromCodePoint(Number(d)) : h ? String.fromCodePoint(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
+      d ? char(Number(d)) : h ? char(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
     )
     .replace(/\s+/g, " ")
     .trim();
