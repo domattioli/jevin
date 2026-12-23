@@ -15,6 +15,31 @@ export function scrub(text: string, secret: string): string {
   return key ? text.split(key).join("[key]") : text;
 }
 
+const REDIRECTS = [301, 302, 303, 307, 308];
+const MAX_REDIRECTS = 20;
+
+/**
+ * fetch that follows redirects only within one origin. fetch itself takes Authorization off a request to another
+ * origin, but no other header, so a key in X-API-Key and the body would go along.
+ */
+async function fetchSameOrigin(f: FetchFn, url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+  for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
+    const res = await f(url, { ...init, redirect: "manual" });
+    const location = REDIRECTS.includes(res.status) ? res.headers.get("location") : null;
+    if (location === null) return res;
+    await res.body?.cancel();
+    const to = new URL(location, url);
+    if (to.origin !== new URL(url).origin) throw new Error(`the service redirects to another origin, ${to.origin}; the request was not sent there`);
+    url = to.href;
+    // As fetch does: these ask for a plain GET of the new address. 307 and 308 repeat the request.
+    if (init.method === "POST" && [301, 302, 303].includes(res.status)) {
+      const { "content-type": _, ...headers } = init.headers;
+      init = { ...init, method: "GET", body: undefined, headers };
+    }
+  }
+  throw new Error(`more than ${MAX_REDIRECTS} redirects`);
+}
+
 export async function callJson(
   service: string,
   cfg: ServiceConfig,
@@ -27,7 +52,7 @@ export async function callJson(
   let res: Response;
   let text: string;
   try {
-    res = await f(url, {
+    res = await fetchSameOrigin(f, url, {
       method: init.method,
       headers: { ...(init.body !== undefined ? { "content-type": "application/json" } : {}), ...init.headers },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
