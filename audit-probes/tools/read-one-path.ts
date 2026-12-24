@@ -1,0 +1,13 @@
+import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import { execSync, spawnSync } from "node:child_process";
+const R=(process.env.ROOT ?? process.cwd())+"/src/";
+const { bashTool, clip } = await import(R+"tools/bash.ts");
+const { readTool } = await import(R+"tools/read.ts");
+const { editTool, applyEdit } = await import(R+"tools/edit.ts");
+const { writeTool } = await import(R+"tools/write.ts");
+const { grepTool, globTool, globToRegExp, lsTool } = await import(R+"tools/search.ts");
+const { validateInput } = await import(R+"tools/types.ts");
+const t=()=>fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"r-")));
+const log=(k:string,v:unknown)=>console.log(k.padEnd(44),(JSON.stringify(v)??"undefined").slice(0,260));
+const within=async(p:Promise<any>,ms:number)=>{const t0=Date.now();const r=await Promise.race([p.then((v:any)=>v,(e:any)=>e.constructor.name+": "+e.message),new Promise(r=>setTimeout(()=>r("HANG >"+ms),ms))]);return [Date.now()-t0,r]};
+const cwd=t(); const c={cwd};
+const r=await within(readTool.run({path:process.argv[2]},c),4000); log("read "+process.argv[2],r); log("rss MB",Math.round(process.memoryUsage().rss/1e6)); process.kill(process.pid,"SIGKILL");

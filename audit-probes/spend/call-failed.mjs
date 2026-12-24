@@ -1,0 +1,3 @@
+const { callFailed } = await import(process.argv[2] + "/src/judge/jev.ts");
+const odd = Object.create(null); const evil = { get message() { throw new Error("getter"); } };
+for (const [n, v] of Object.entries({ null: null, undefined: undefined, text: "boom", zero: 0, symbol: Symbol("s"), noProto: odd, plain: { code: 5 }, numMessage: { message: 5 }, objMessage: { message: odd }, evil, error: new Error("real"), empty: new Error("") })) { let r; try { const e = callFailed(v); r = `${e.constructor.name}: ${e.message}`; } catch (e) { r = `CRASH ${e.name}: ${e.message}`; } console.log(n.padEnd(11), r); }

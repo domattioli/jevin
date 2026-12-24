@@ -1,0 +1,2 @@
+const { grepTool } = await import((process.env.ROOT ?? process.cwd()) + "/src/tools/search.ts");
+for (const pattern of ["AbortSignal", "TODO|FIXME", "export (async )?function \\w+", "needle-not-there"]) { const t = performance.now(); let s; try { s = await grepTool.run({ pattern, path: "node_modules" }, { cwd: process.cwd() }); } catch (e) { s = "ERR " + (e as Error).message; } console.log(pattern.padEnd(30), Math.round(performance.now() - t) + " ms", JSON.stringify(s.slice(0, 50) + " ... " + s.slice(-110))); }

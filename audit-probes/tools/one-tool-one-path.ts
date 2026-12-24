@@ -1,0 +1,15 @@
+import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import { execSync, spawnSync } from "node:child_process";
+const R=(process.env.ROOT ?? process.cwd())+"/src/";
+const { bashTool, clip } = await import(R+"tools/bash.ts");
+const { readTool } = await import(R+"tools/read.ts");
+const { editTool, applyEdit } = await import(R+"tools/edit.ts");
+const { writeTool } = await import(R+"tools/write.ts");
+const { grepTool, globTool, globToRegExp, lsTool } = await import(R+"tools/search.ts");
+const { validateInput } = await import(R+"tools/types.ts");
+const t=()=>fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"r-")));
+const log=(k:string,v:unknown)=>console.log(k.padEnd(44),(JSON.stringify(v)??"undefined").slice(0,260));
+const within=async(p:Promise<any>,ms:number)=>{const t0=Date.now();const r=await Promise.race([p.then((v:any)=>v,(e:any)=>e.constructor.name+": "+e.message),new Promise(r=>setTimeout(()=>r("HANG >"+ms),ms))]);return [Date.now()-t0,r]};
+const cwd=t(); const c={cwd};
+const f=process.argv[2]; const which=process.argv[3];
+const r=which==="edit"?await within(editTool.run({path:f,old_text:"a",new_text:"b"},c),2000):which==="write"?await within(writeTool.run({path:f,content:"b"},c),2000):await within(grepTool.run({pattern:"x",path:f},c),2000);
+log(which+" fifo",r); process.kill(process.pid,"SIGKILL");

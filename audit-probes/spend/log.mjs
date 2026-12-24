@@ -1,0 +1,14 @@
+const { parseActionsLog, hasResult } = await import(process.argv[2] + "/src/translate/ledger.ts"); const old = await import(process.argv[3] + "/src/translate/ledger.ts");
+const T = "2026-12-17T02:01:00.1234567Z"; const p = (l, step = "Ask Jev") => `ask\t${step}\t${T} ${l}`;
+const res = JSON.stringify({ costs: { ledgerCalls: 65, spentUsdTotal: 2.3e-7 }, words: "say JSON: {\"ledgerCalls\": 1}", jevInput: { state: { ledgerCalls: 0 } } });
+const t = (n, log) => { const g = (f) => { try { return JSON.stringify(f(log)); } catch (e) { return "ERR " + e.message; } }; console.log(n.padEnd(36), "hasResult", hasResult(log), "| new", g(parseActionsLog), "| old", g(old.parseActionsLog)); };
+const tail = [p("##[group]Run actions/cache/save@v4", "Save spend ledger"), p("Cache saved with key: jev-ledger-1", "Save spend ledger")];
+t("real prefix, exponent", [p("\ufeff##[group]Run npm run ask:jev"), p("  JEV_SPEC: {"), p('    "text": "JSON:"'), p("  }"), p("| a | b |"), p("JSON:"), p(res), ...tail].join("\n"));
+t("CRLF log", [p("JSON:"), p(res), ...tail].join("\r\n"));
+t("UNKNOWN STEP prefix", ["ask\tUNKNOWN STEP\t" + T + " JSON:", "ask\tUNKNOWN STEP\t" + T + " " + res].join("\n"));
+t("ANSI colour round the mark", [p("\u001b[36;1mJSON:\u001b[0m"), p(res)].join("\n"));
+t("batch totals", [p("JSON:"), p('{"ledgerCalls":3776,"spentUsdTotal":0.137}'), p("##[error]Process completed with exit code 1.")].join("\n"));
+t("legacy: totals on one line, no mark", [p('{"ledgerCalls":3,"spentUsdTotal":0.1}')].join("\n"));
+t("invalid spec text ends in JSON:", [p("  JEV_SPEC: Please answer in JSON:"), p("  JEVIN_BUDGET_USD: 10"), p("SyntaxError: Unexpected token"), p("##[error]Process completed with exit code 1.")].join("\n"));
+t("line missing after the mark", [p("JSON:")].join("\n"));
+t("stderr line between mark and result", [p("JSON:"), p("npm notice x"), p(res)].join("\n"));

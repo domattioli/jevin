@@ -1,0 +1,7 @@
+import fs from "node:fs"; import os from "node:os"; import path from "node:path"; const W = (process.env.ROOT ?? process.cwd());
+const { builtinTools } = await import(W + "/src/tools/index.ts"); const { validateInput } = await import(W + "/src/tools/types.ts"); const { clip } = await import(W + "/src/tools/bash.ts");
+const d = fs.mkdtempSync(path.join(os.tmpdir(), "lp-")); const by = Object.fromEntries(builtinTools.map((t: any) => [t.spec.name, t]));
+const call = async (n: string, i: any) => { const bad = validateInput(by[n].spec.inputSchema, i); if (bad) return `invalid input: ${bad}`; try { return clip(await by[n].run(i, { cwd: d })); } catch (e) { return `ERR ${(e as Error).message}`; } };
+console.log(await call("write", { path: "a.txt", content: "x\r\ny\r\n" }), "|", await call("read", { path: "a.txt" }), "|", await call("edit", { path: "a.txt", old_text: "x\ny", new_text: "x\nz\ny" }), JSON.stringify(fs.readFileSync(path.join(d, "a.txt"), "utf8")));
+console.log(await call("read", { path: "a.txt", offset: null, limit: null }), "|", await call("read", { path: "a.txt", limit: 1.5 }), "|", await call("read", { path: "a.txt", constructor: 1 }), "|", await call("bash", { command: "echo hi", timeout_ms: null }));
+const big = await call("bash", { command: "seq 1 200000" }); console.log("double clip", big.length, (big.match(/chars cut/g) ?? []).length, /(\d+) chars cut/.exec(big)?.[1], "expected", "exit 0\n--- stdout ---\n".length + 1288895 + "\n--- stderr ---\n".length - big.replace(/\n\[… \d+ chars cut …\]\n/, "").length);
