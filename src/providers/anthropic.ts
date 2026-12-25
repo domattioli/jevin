@@ -14,18 +14,20 @@ export interface AnthropicOptions {
 }
 
 export function toAnthropicMessages(messages: Message[]): Anthropic.Beta.BetaMessageParam[] {
-  return messages.map((m) => {
+  const out = messages.map((m): Anthropic.Beta.BetaMessageParam => {
     if (m.role === "assistant" && m.raw?.provider === "anthropic") {
       // Send back exactly what the model produced (thinking blocks must stay unchanged).
       return { role: "assistant", content: m.raw.content as Anthropic.Beta.BetaContentBlockParam[] };
     }
-    const content: Anthropic.Beta.BetaContentBlockParam[] = m.content.map((p) => {
+    const content: Anthropic.Beta.BetaContentBlockParam[] = m.content.filter((p) => p.type !== "text" || p.text.trim()).map((p) => { // blank text is rejected too
       if (p.type === "text") return { type: "text", text: p.text };
       if (p.type === "tool_call") return { type: "tool_use", id: p.id, name: p.name, input: p.input };
       return { type: "tool_result", tool_use_id: p.id, content: p.output, is_error: p.isError ?? false };
     });
     return { role: m.role, content };
   });
+  // The API rejects a message without content. A refusal can leave one.
+  return out.filter((m) => m.content?.length);
 }
 
 export function fromAnthropicContent(blocks: Anthropic.Beta.BetaContentBlock[]): Part[] {
@@ -40,7 +42,8 @@ export function fromAnthropicContent(blocks: Anthropic.Beta.BetaContentBlock[]):
 function mapStop(s: string | null): StopReason {
   if (s === "end_turn" || s === "stop_sequence") return "end";
   if (s === "tool_use") return "tool_use";
-  if (s === "max_tokens") return "max_tokens";
+  // Both mean the output was cut off, so a tool call in it can be half-written.
+  if (s === "max_tokens" || s === "model_context_window_exceeded") return "max_tokens";
   if (s === "refusal") return "refusal";
   return "other";
 }

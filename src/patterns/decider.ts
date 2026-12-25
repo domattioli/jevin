@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { TypeSafeClient, type Questions } from "@typesafe-ai/sdk";
 import { Budget } from "../judge/budget.ts";
+import { callFailed, lostTokens, reportedTokens } from "../judge/jev.ts";
 import { JudgeError } from "../judge/types.ts";
 
 export type Answer =
@@ -21,6 +22,9 @@ export interface Decider {
   ask(state: Record<string, unknown>, questions: Questions, signal?: AbortSignal): Promise<DecideResult>;
 }
 
+/** Case and line breaks do not matter in a text rule. Every symbol does: "-5" is not "5", and "C++" is not "C#". */
+export const flat = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+
 /** The part of TypeSafeClient this needs. */
 export interface SystemOneLike {
   systemOne(req: { state: Record<string, unknown>; questions: Questions }, opts?: { signal?: AbortSignal }): PromiseLike<{
@@ -36,6 +40,19 @@ export interface JevDeciderOptions {
   /** JSONL log of every request and answer, so any result can be rerun. */
   logFile?: string;
   client?: SystemOneLike;
+}
+
+const isProb = (x: unknown): boolean => typeof x === "number" && x >= 0 && x <= 1;
+
+/** Why an answer cannot be used, or null. A missing or out-of-range number must not reach a threshold: null and -5 would read as "no". */
+function badAnswer(a: Answer): string | null {
+  if (a.type === "noul") return isProb(a.noul) ? null : `noul ${a.noul}`;
+  if (!isProb(a.confidence)) return `confidence ${a.confidence}`;
+  if (!a.probabilities || typeof a.probabilities !== "object") return "no probabilities";
+  const bad = Object.entries(a.probabilities).find(([, p]) => !isProb(p));
+  if (bad) return `probability ${bad[1]} for "${bad[0]}"`;
+  if (a.type === "score" && !Number.isFinite(a.score)) return `score ${a.score}`;
+  return null;
 }
 
 export class JevDecider implements Decider {
@@ -56,25 +73,32 @@ export class JevDecider implements Decider {
 
   async ask(state: Record<string, unknown>, questions: Questions, signal?: AbortSignal): Promise<DecideResult> {
     const request = { state, questions };
-    this.opts.budget.check(Budget.estimateTokens(request));
+    const estimate = Budget.estimateTokens(request);
+    this.opts.budget.check(estimate);
     let r;
     try {
       r = await this.getClient().systemOne(request, { signal });
     } catch (e) {
-      throw new JudgeError(`Jev call failed: ${(e as Error).message}`);
+      const lost = lostTokens(e, estimate);
+      if (lost) this.opts.budget.record(lost);
+      throw callFailed(e);
     }
-    this.opts.budget.record(r.usage.input_tokens ?? Budget.estimateTokens(request));
+    const inputTokens = reportedTokens(r);
+    // Unknown usage: charge the estimate so the cap still holds.
+    this.opts.budget.record(inputTokens ?? estimate);
     const answers: Record<string, Answer> = {};
     for (const [name, q] of Object.entries(questions)) {
-      const a = r.answers[name] as Answer | undefined;
+      const a = r?.answers?.[name] as Answer | undefined;
       if (!a || a.type !== q.type) throw new JudgeError(`Jev gave no ${q.type} answer for "${name}"`);
+      const bad = badAnswer(a);
+      if (bad) throw new JudgeError(`Jev gave an unusable ${q.type} answer for "${name}": ${bad}`);
       answers[name] = a;
     }
     if (this.opts.logFile) {
       fs.mkdirSync(path.dirname(this.opts.logFile), { recursive: true });
       fs.appendFileSync(this.opts.logFile, JSON.stringify({ at: new Date().toISOString(), model: r.model, request, answers, usage: r.usage }) + "\n");
     }
-    return { answers, model: r.model, inputTokens: r.usage.input_tokens };
+    return { answers, model: r.model, inputTokens };
   }
 }
 

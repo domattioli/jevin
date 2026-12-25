@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Budget, JEV_USD_PER_INPUT_TOKEN } from "../judge/budget.ts";
-import { DEFAULT_MAX_CHARS, gateQuestions } from "./gates.ts";
+import { cut, DEFAULT_MAX_CHARS, gateQuestions } from "./gates.ts";
 import { fill, type LoadedProject } from "./load.ts";
 import type { GateSpec, StateSource } from "./schema.ts";
 
@@ -29,13 +29,19 @@ export interface Estimate {
 
 /** Text of one state source as far as it can be known before a run. */
 function sizeOf(src: StateSource, max: number, cwd: string, vars: Record<string, string>): { text: string; known: boolean } {
-  if (typeof src === "string") return { text: fill(src, vars).slice(0, max), known: true };
+  if (typeof src === "string") return { text: cut(fill(src, vars), max), known: true };
   if ("file" in src) {
     const f = path.resolve(cwd, fill(src.file, vars));
-    if (!f.includes("{out}") && fs.existsSync(f)) return { text: fs.readFileSync(f, "utf8").slice(0, max), known: true };
+    if (!f.includes("{out}")) {
+      try {
+        return { text: cut(fs.readFileSync(f, "utf8"), max), known: true };
+      } catch {
+        // Missing, a folder, or not readable. The gate reports it when it runs; an estimate must not stop the run.
+      }
+    }
   }
   // Check output, or a file that a check makes: assume the cut size.
-  return { text: "x".repeat(max), known: false };
+  return { text: cut("x".repeat(max + 1), max), known: false };
 }
 
 function gateEstimate(g: GateSpec, cwd: string, vars: Record<string, string>): GateEstimate {

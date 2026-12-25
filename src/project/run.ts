@@ -32,6 +32,8 @@ export interface RunOutput {
 export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<RunOutput> {
   const now = o.now ?? Date.now;
   const budget = new RunBudget(p.config.budget, now);
+  // Before anything else: a check can change the project or the config, and the run folder can be inside the project.
+  const tested = provenance(p.configFile, p.workdir);
   const runId = `${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${crypto.randomBytes(3).toString("hex")}`;
   const out = path.join(o.stateDir, "runs", runId);
   fs.mkdirSync(out, { recursive: true });
@@ -60,7 +62,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
 
   const gates: GateResult[] = [];
   if (o.only !== "checks") {
-    const judge = o.judge ? new BudgetedJudge(o.judge, budget) : undefined;
+    const judge = o.judge ? new BudgetedJudge(o.judge, budget, o.ledgerUsd) : undefined;
     const byId = new Map(checks.map((c) => [c.id, c]));
     for (const spec of p.config.gates) {
       if (spec.enabled === false) continue;
@@ -84,7 +86,7 @@ export async function runExperiment(p: LoadedProject, o: RunOptions): Promise<Ru
     runId,
     at: new Date(budget.startedAt).toISOString(),
     project: p.config.name,
-    provenance: provenance(p.configFile, p.workdir),
+    provenance: tested,
     ...(o.label ? { label: o.label } : {}),
     checks: checks.map(({ id, outcome, reason, score, exitCode, ms, tail }) => ({ id, outcome, reason, score, exitCode, ms, ...(tail ? { tail } : {}) })),
     gates: gates.map(({ id, outcome, reason, p: pr, pFlip, flipGap, controls }) => ({ id, outcome, reason, p: pr, pFlip, ...(flipGap !== undefined ? { flipGap } : {}), ...(controls ? { controls } : {}) })),

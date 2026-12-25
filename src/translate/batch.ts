@@ -2,6 +2,8 @@
 // The spec carries PubMed IDs only; titles and abstracts are fetched from PubMed at run time.
 import type { Questions } from "@typesafe-ai/sdk";
 import { Budget, BudgetExceeded, JEV_USD_PER_INPUT_TOKEN } from "../judge/budget.ts";
+import { callFailed, isProbability, lostTokens, reportedTokens } from "../judge/jev.ts";
+import { JudgeError } from "../judge/types.ts";
 import { SpecError } from "./spec.ts";
 import type { SystemOneClient } from "./run.ts";
 
@@ -46,10 +48,19 @@ export function validateBatch(raw: unknown): BatchSpec {
   if (ids.some((i) => typeof i !== "string" || !/^\d{1,9}$/.test(i))) throw new SpecError("pubmed_ids must be strings of digits");
   if (new Set(ids).size !== ids.length) throw new SpecError("pubmed_ids has duplicates");
   if (typeof s.rule !== "string" || !s.rule.trim()) throw new SpecError("rule is required");
-  if (!s.question?.instructions?.trim() || !s.question.criteria?.true || !s.question.criteria?.false)
-    throw new SpecError("question needs instructions and both criteria");
+  const q = s.question as (BatchSpec["question"] & { type?: unknown }) | undefined;
+  const isText = (t: unknown) => typeof t === "string" && !!t.trim();
+  if (!q || !isText(q.instructions) || !isText(q.criteria?.true) || !isText(q.criteria?.false))
+    throw new SpecError("question needs instructions and both criteria, as text");
+  if (q.type !== undefined && q.type !== "noul") throw new SpecError("a batch question is always yes/no: leave type out, or set it to noul");
+  if (s.model !== undefined && !isText(s.model)) throw new SpecError("model must be a string");
   if (typeof s.max_usd !== "number" || !(s.max_usd > 0 && s.max_usd <= 1)) throw new SpecError("max_usd must be over 0 and at most 1");
   return s as BatchSpec;
+}
+
+/** One bad code in one record must not end the batch: String.fromCodePoint throws over 0x10FFFF. */
+function char(code: number): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : "\uFFFD";
 }
 
 function clean(s: string): string {
@@ -57,7 +68,7 @@ function clean(s: string): string {
   return s
     .replace(/<[^>]+>/g, "")
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|amp));/gi, (_, d, h, n) =>
-      d ? String.fromCodePoint(Number(d)) : h ? String.fromCodePoint(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
+      d ? char(Number(d)) : h ? char(parseInt(h, 16)) : (named[String(n).toLowerCase()] ?? ""),
     )
     .replace(/\s+/g, " ")
     .trim();
@@ -104,6 +115,45 @@ export async function runBatch(
   const res: BatchResult = { model: "", probabilities: {}, failed: {}, no_abstract: [], calls: 0, inputTokens: 0, costUsd: 0, spentUsdTotal: 0 };
   const queue = [...spec.pubmed_ids];
   let stop: string | undefined;
+  /** Estimated tokens of the calls in flight. They are not in the ledger yet, so the checks have to add them. */
+  let held = 0;
+  let waiting: (() => void)[] = [];
+  const charge = (tokens: number) => {
+    res.inputTokens += tokens;
+    res.costUsd += tokens * JEV_USD_PER_INPUT_TOKEN;
+    budget.record(tokens);
+  };
+  /** One paid call. Waits while the calls in flight could use up the room; throws BudgetExceeded when there is none. */
+  const ask = async (request: Parameters<SystemOneClient["systemOne"]>[0], est: number) => {
+    for (;;) {
+      if (stop) throw new BudgetExceeded(stop);
+      try {
+        budget.check(held + est);
+        if (res.costUsd + (held + est) * JEV_USD_PER_INPUT_TOKEN > spec.max_usd) throw new BudgetExceeded("batch limit reached");
+        break;
+      } catch (e) {
+        if (!held || !(e instanceof BudgetExceeded)) throw e;
+        await new Promise<void>((wake) => waiting.push(wake));
+      }
+    }
+    held += est;
+    try {
+      let r;
+      try {
+        r = await client.systemOne(request);
+      } catch (e) {
+        const lost = lostTokens(e, est);
+        if (lost) charge(lost);
+        throw callFailed(e);
+      }
+      charge(reportedTokens(r) ?? est);
+      return r;
+    } finally {
+      held -= est;
+      for (const wake of waiting) wake();
+      waiting = [];
+    }
+  };
   const work = async () => {
     for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
       const rec = records[id];
@@ -119,30 +169,21 @@ export async function runBatch(
         ...(spec.model ? { model: spec.model } : {}),
       };
       const est = Budget.estimateTokens(request);
-      try {
-        budget.check(est);
-        if (res.costUsd + est * JEV_USD_PER_INPUT_TOKEN > spec.max_usd) throw new BudgetExceeded("batch limit reached");
-      } catch (e) {
-        stop = (e as Error).message;
-        res.failed[id] = stop;
-        continue;
-      }
       for (let t = 1; ; t++) {
         try {
-          const r = await client.systemOne(request);
-          const tokens = r.usage.input_tokens ?? est;
-          budget.record(tokens);
+          const r = await ask(request, est);
           res.calls++;
-          res.inputTokens += tokens;
-          res.costUsd += tokens * JEV_USD_PER_INPUT_TOKEN;
-          res.model = r.model;
-          const a = r.answers.qualifies as { type?: string; noul?: number } | undefined;
-          if (a?.type === "noul" && typeof a.noul === "number") res.probabilities[id] = a.noul;
+          res.model = r?.model ?? res.model;
+          const a = r?.answers?.qualifies as { type?: string; noul?: unknown } | undefined;
+          if (a?.type === "noul" && isProbability(a.noul)) res.probabilities[id] = a.noul;
           else res.failed[id] = "no yes/no answer";
           break;
         } catch (e) {
-          if (t === 4) {
-            res.failed[id] = `call failed: ${(e as Error).message}`.slice(0, 200);
+          // Only a failed call is worth another try. A budget or ledger error stops the batch.
+          const fatal = !(e instanceof JudgeError);
+          if (fatal) stop = (e as Error).message;
+          if (fatal || t === 4) {
+            res.failed[id] = (e as Error).message.slice(0, 200);
             break;
           }
           await new Promise((f) => setTimeout(f, (opts.retryMs ?? 1500) * t));

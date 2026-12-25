@@ -4,14 +4,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Budget } from "../src/judge/budget.ts";
+import { parseCapUsd } from "../src/project/cap.ts";
 import { evaluate, extractOne, JevDecider, mapToEnum, rankAgainst, route, verifyClaims, type RouteDef } from "../src/patterns/index.ts";
 
 const args = process.argv.slice(2);
-const which = args.find((a) => !a.startsWith("--")) ?? "all";
-const sgDir = args.includes("--sg") ? args[args.indexOf("--sg") + 1] : "sg";
+const sgAt = args.indexOf("--sg");
+const sgDir = sgAt >= 0 ? args[sgAt + 1] : "sg";
+// The word after --sg is a folder, not the pattern.
+const which = args.find((a, i) => !a.startsWith("--") && (sgAt < 0 || i !== sgAt + 1)) ?? "all";
+function die(msg: string): never {
+  console.error(`patterns-demo: ${msg}`);
+  process.exit(2);
+}
+if (!["all", "route", "verify", "extract", "rank"].includes(which)) die(`unknown pattern "${which}" (use route, verify, extract, rank or all)`);
+let capUsd = 0;
+try {
+  capUsd = parseCapUsd(process.env.JEVIN_BUDGET_USD, "JEVIN_BUDGET_USD");
+} catch (e) {
+  die((e as Error).message);
+}
 const root = path.resolve(import.meta.dirname, "..");
 const ex = (f: string) => JSON.parse(fs.readFileSync(path.join(root, "examples", "patterns", f), "utf8"));
-const budget = new Budget(path.resolve(process.env.JEVIN_LEDGER ?? ".jevin/budget.json"), Math.min(10, Number(process.env.JEVIN_BUDGET_USD ?? 10)));
+const budget = new Budget(path.resolve(process.env.JEVIN_LEDGER ?? ".jevin/budget.json"), capUsd);
 const decider = new JevDecider({ budget, logFile: path.resolve(".jevin/patterns/judge.log.jsonl") });
 const out: string[] = [];
 const say = (s = "") => {
@@ -19,6 +33,13 @@ const say = (s = "") => {
   out.push(s);
 };
 const usd = () => budget.ledger.spentUsd;
+let failed = false;
+/** A failed Jev call falls back to another answer. The demo still exits 1, so a live run is not green by mistake. */
+const failedCalls = (n: number) => {
+  if (!n) return;
+  failed = true;
+  say(`- ERROR: no Jev answer for ${n} item(s)`);
+};
 const pc = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
 
 async function demoRoute() {
@@ -46,6 +67,7 @@ async function demoRoute() {
   say(`- accuracy when decided: ${pc(rep.accuracy)} · misroutes: ${rep.wrong} · fallback rate: ${pc(rep.fallbackRate)} · rules only: ${pc(rep.ruleRate)} · errors: ${rep.errors}`);
   say(`- end to end: ${pc(rep.endToEndAccuracy)} · keyword router alone: ${pc(rep.baseline?.accuracy ?? null)} · agree: ${pc(rep.baseline?.agreeWithNew ?? null)}`);
   say(`- latency p50 ${rep.latencyMs.p50.toFixed(0)} ms, p95 ${rep.latencyMs.p95.toFixed(0)} ms · spend $${(usd() - t0).toFixed(6)}`);
+  failedCalls(rep.errors);
   for (const m of rep.misses) say(`  - miss ${m.id}: gold ${m.gold}, got ${m.got ?? "none"} (${m.source})`);
 }
 
@@ -59,6 +81,7 @@ async function demoVerify() {
   const right = v.filter((x) => x.verdict === gold[x.id]).length;
   say(`## Verification (${v.length} claims vs the structured-gist hook-fix-recap source)`);
   say(`- right: ${right}/${v.length} · unsure: ${v.filter((x) => x.verdict === "unsure").length} · errors: ${v.filter((x) => x.verdict === "error").length} · spend $${(usd() - t0).toFixed(6)}`);
+  failedCalls(v.filter((x) => x.verdict === "error").length);
   for (const x of v) say(`  - ${x.id} ${x.verdict} (gold ${gold[x.id]}, ${x.source}): ${x.reason}`);
 }
 
@@ -83,6 +106,7 @@ async function demoExtract() {
   say(`## Extraction`);
   say(`- reply-by date, ${d.n} messages: end to end ${pc(d.endToEndAccuracy)} · fallback ${pc(d.fallbackRate)} · rules only ${pc(d.ruleRate)}`);
   say(`- status to enum, ${s.n} values: end to end ${pc(s.endToEndAccuracy)} · fallback ${pc(s.fallbackRate)} · rules only ${pc(s.ruleRate)} · spend $${(usd() - t0).toFixed(6)}`);
+  failedCalls(d.errors + s.errors);
   for (const m of [...d.misses, ...s.misses]) say(`  - miss ${m.id}: gold ${m.gold}, got ${m.got ?? "none"} (${m.source})`);
 }
 
@@ -98,11 +122,11 @@ async function demoRank() {
   const r = await rankAgainst(decider, query, items);
   say(`## Ranking (${items.length} CHILmesh issues vs "${query}")`);
   say(`- labels: ${["same_bug", "related", "unrelated"].map((l) => `${l} ${r.filter((x) => x.label === l).length}`).join(", ")} · unsure: ${r.filter((x) => x.source === "fallback").length} · spend $${(usd() - t0).toFixed(6)}`);
+  failedCalls(r.filter((x) => x.label === null).length);
   for (const x of r.slice(0, 5)) say(`  - ${x.id} ${x.label ?? "none"} score ${x.score?.toFixed(2) ?? "n/a"}: ${issues.find((i) => `#${i.number}` === x.id)?.title}`);
 }
 
 const demos: Record<string, () => Promise<void>> = { route: demoRoute, verify: demoVerify, extract: demoExtract, rank: demoRank };
-let failed = false;
 for (const [name, fn] of Object.entries(demos)) {
   if (which !== "all" && which !== name) continue;
   try {

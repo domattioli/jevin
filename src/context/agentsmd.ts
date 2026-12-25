@@ -14,12 +14,15 @@ export interface ContextFile {
 
 export function findContextFiles(cwd: string, home = os.homedir()): ContextFile[] {
   const found: ContextFile[] = [];
-  const tryAdd = (p: string) => {
+  const tryAdd = (p: string): boolean => {
     try {
       const text = fs.readFileSync(p, "utf8");
-      if (text.trim()) found.push({ path: p, text: text.slice(0, MAX_CHARS) });
+      if (!text.trim()) return false;
+      const cut = text.length > MAX_CHARS ? `\n[cut: ${text.length} characters, only the first ${MAX_CHARS} are shown]` : "";
+      found.push({ path: p, text: text.slice(0, MAX_CHARS) + cut });
+      return true;
     } catch {
-      // not there
+      return false; // not there
     }
   };
   tryAdd(path.join(home, ".jevin", "AGENTS.md"));
@@ -32,9 +35,8 @@ export function findContextFiles(cwd: string, home = os.homedir()): ContextFile[
     dir = parent;
   }
   for (const d of dirs) {
-    // One file per folder: AGENTS.md wins over CLAUDE.md.
-    const name = CONTEXT_FILES.find((n) => fs.existsSync(path.join(d, n)));
-    if (name) tryAdd(path.join(d, name));
+    // One file per folder: AGENTS.md wins over CLAUDE.md, unless it is empty or cannot be read.
+    CONTEXT_FILES.some((n) => tryAdd(path.join(d, n)));
   }
   return found;
 }

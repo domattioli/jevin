@@ -25,10 +25,13 @@ To set a baseline: `jevin project run <config> --label baseline`.
 
 - `trend.svg`: one small panel per check score and per gate Jev p, in run order.
   - Dot color = outcome: green pass, red fail, amber unusable, purple error, grey skipped.
+  - A result with no value (error, skip, failed score) has its dot on the lower edge of the panel.
   - Gate panels show the 0.3 and 0.7 lines (no / yes thresholds).
   - A check with no score shows 1 = pass, 0 = other.
 - `plot.svg`: a run with an unusable gate gets a red ring. Its passes are not comparable with clean runs.
 - The plot command lists each check or gate whose outcome changed since the baseline, e.g. `gate keeps-the-fix: pass -> unusable`.
+  One that the latest run does not have is listed as `pass -> absent`.
+- A line in `history.jsonl` that is not a run record is skipped.
 
 ## Acceptance tests
 

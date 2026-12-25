@@ -320,8 +320,8 @@
           }
         },
         "maxChars": {
-          "type": "number",
-          "exclusiveMinimum": 0
+          "type": "integer",
+          "minimum": 1
         },
         "enabled": {
           "type": "boolean"

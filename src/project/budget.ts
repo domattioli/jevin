@@ -34,19 +34,38 @@ export class RunBudget {
   }
 }
 
-/** Wraps any judge so each call counts against one run's budget. */
+/** Node fires a longer timer at once instead of late. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** Wraps any judge so each call counts against one run's budget: time and spend. */
 export class BudgetedJudge implements Judge {
   private readonly inner: Judge;
   private readonly run: RunBudget;
-  constructor(inner: Judge, run: RunBudget) {
+  private readonly ledgerUsd: (() => number) | undefined;
+  /** `ledgerUsd`: total in the global ledger, so a call that fails after it was charged counts here too. */
+  constructor(inner: Judge, run: RunBudget, ledgerUsd?: () => number) {
     this.inner = inner;
     this.run = run;
+    this.ledgerUsd = ledgerUsd;
   }
   async nouls(state: Record<string, unknown>, questions: Record<string, NoulSpec>, signal?: AbortSignal): Promise<NoulResult> {
+    if (!this.run.timeLeft()) throw new BudgetExceeded(`run time limit of ${this.run.spec.maxSeconds}s reached`);
     const estTokens = Budget.estimateTokens({ state, questions });
     this.run.checkSpend(estTokens * JEV_USD_PER_INPUT_TOKEN);
-    const r = await this.inner.nouls(state, questions, signal);
-    this.run.record((r.inputTokens ?? estTokens) * JEV_USD_PER_INPUT_TOKEN);
+    const before = this.ledgerUsd?.();
+    const timeUp = AbortSignal.timeout(Math.min(MAX_TIMER_MS, Math.max(1, Math.ceil(this.run.remainingMs()))));
+    let r: NoulResult;
+    try {
+      r = await this.inner.nouls(state, questions, signal ? AbortSignal.any([signal, timeUp]) : timeUp);
+    } catch (e) {
+      // The server may have done the work before the call failed. With no ledger to ask, charge the estimate.
+      if (this.ledgerUsd && before !== undefined) this.run.record(Math.max(0, this.ledgerUsd() - before));
+      else if (!(e instanceof BudgetExceeded)) this.run.record(estTokens * JEV_USD_PER_INPUT_TOKEN);
+      throw e;
+    }
+    // Unknown usage counts as the estimate. NaN would switch the spend limit off.
+    const used = r.inputTokens;
+    this.run.record((typeof used === "number" && used >= 0 ? used : estTokens) * JEV_USD_PER_INPUT_TOKEN);
     return r;
   }
 }

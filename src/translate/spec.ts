@@ -31,6 +31,11 @@ export const MAX_QUESTIONS = 8;
 export const MAX_STATE_CHARS = 12_000;
 export const FLIP_SUFFIX = "__flip";
 
+/** Text, or null for a side or label left undescribed. A string or list of criteria would be spread into keys "0", "1" and sent. */
+function isCriteria(c: unknown): boolean {
+  return !!c && typeof c === "object" && !Array.isArray(c) && Object.values(c).every((v) => v === null || typeof v === "string");
+}
+
 export function validateSpec(raw: unknown): TranslateSpec {
   if (!raw || typeof raw !== "object") throw new SpecError("spec must be a JSON object");
   const s = raw as Partial<TranslateSpec>;
@@ -50,9 +55,13 @@ export function validateSpec(raw: unknown): TranslateSpec {
     if (q.type === "noul") {
       if (q.flip && (typeof q.flip.instructions !== "string" || !q.flip.instructions.trim()))
         throw new SpecError(`question "${name}" flip needs instructions`);
+      for (const c of [q.criteria, q.flip?.criteria]) {
+        if (c != null && !isCriteria(c)) throw new SpecError(`question "${name}" criteria must be an object with text for "true" and "false"`);
+      }
     } else if (q.type === "choice") {
       const labels = Object.keys(q.criteria ?? {});
       if (labels.length < 2) throw new SpecError(`choice "${name}" needs at least 2 options`);
+      if (!isCriteria(q.criteria)) throw new SpecError(`choice "${name}" needs an object with a text for each option`);
       for (const l of labels) {
         if (POSITIONAL.test(l.toLowerCase())) throw new SpecError(`choice "${name}" option "${l}" is positional; name it by its content`);
       }

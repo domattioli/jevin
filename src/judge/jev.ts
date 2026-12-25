@@ -1,7 +1,7 @@
 // Jev adapter (TypeSafe System One). Key comes from TYPESAFE_API_KEY on the machine that runs jevin.
 import fs from "node:fs";
 import path from "node:path";
-import { TypeSafeClient, type NoulQuestion, type Questions } from "@typesafe-ai/sdk";
+import { APIConnectionError, APIError, APIUserAbortError, TypeSafeClient, TypeSafeError, type NoulQuestion, type Questions } from "@typesafe-ai/sdk";
 import { type Judge, type NoulSpec, type NoulResult, JudgeError } from "./types.ts";
 import { Budget } from "./budget.ts";
 
@@ -11,6 +11,42 @@ export interface JevOptions {
   /** JSONL file that gets the exact payload and answers of every call, so any result can be rerun. */
   logFile?: string;
   client?: TypeSafeClient;
+}
+
+/** Only a finite number from 0 to 1 is an answer. The SDK does not check, and null compares like 0, which reads as "no". */
+export function isProbability(v: unknown): v is number {
+  return typeof v === "number" && v >= 0 && v <= 1;
+}
+
+/** Input tokens Jev says it billed, or null when it gave no usable count. */
+export function reportedTokens(result: { usage?: { input_tokens?: unknown } | null } | null | undefined): number | null {
+  const n = result?.usage?.input_tokens;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Network errors from before a connection was made, so Jev never got the request. */
+const NEVER_SENT = ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+
+/**
+ * Tokens to charge for a call that failed. After a timeout, a lost connection or a server error, Jev may have done
+ * the work, and unknown usage is charged at the estimate. A refused or unsent request costs nothing.
+ */
+export function lostTokens(e: unknown, estimate: number): number {
+  if (e instanceof APIError) return e.status >= 500 ? estimate : 0;
+  if (e instanceof APIConnectionError) {
+    const code = ((e.cause as Error | undefined)?.cause as { code?: string } | undefined)?.code;
+    return code && NEVER_SENT.includes(code) ? 0 : estimate;
+  }
+  if (e instanceof APIUserAbortError) return estimate;
+  return e instanceof TypeSafeError || e instanceof JudgeError ? 0 : estimate;
+}
+
+/** The error for a failed call. The server or fetch can repeat the key, whole or cut short, and callers print and save this text. */
+export function callFailed(e: unknown): JudgeError {
+  let text = `Jev call failed: ${(e as Error).message}`;
+  const key = process.env.TYPESAFE_API_KEY?.trim() ?? "";
+  for (let n = key.length; n >= 8; n--) text = text.replaceAll(key.slice(0, n), "[key]");
+  return new JudgeError(text);
 }
 
 export class JevJudge implements Judge {
@@ -38,20 +74,23 @@ export class JevJudge implements Judge {
       qs[name] = nq;
     }
     const request = { state: state as Record<string, string>, questions: qs };
-    this.opts.budget.check(Budget.estimateTokens(request));
+    const estimate = Budget.estimateTokens(request);
+    this.opts.budget.check(estimate);
     let result;
     try {
       result = await this.getClient().systemOne(request, { signal });
     } catch (e) {
-      throw new JudgeError(`Jev call failed: ${(e as Error).message}`);
+      const lost = lostTokens(e, estimate);
+      if (lost) this.opts.budget.record(lost);
+      throw callFailed(e);
     }
-    const inputTokens = result.usage.input_tokens;
+    const inputTokens = reportedTokens(result);
     // Unknown usage: charge the estimate so the cap still holds.
-    this.opts.budget.record(inputTokens ?? Budget.estimateTokens(request));
+    this.opts.budget.record(inputTokens ?? estimate);
     const answers: Record<string, number> = {};
     for (const name of Object.keys(questions)) {
-      const a = result.answers[name];
-      if (!a || a.type !== "noul") throw new JudgeError(`Jev gave no noul answer for "${name}"`);
+      const a = result?.answers?.[name];
+      if (!a || a.type !== "noul" || !isProbability(a.noul)) throw new JudgeError(`Jev gave no noul answer for "${name}"`);
       answers[name] = a.noul;
     }
     if (this.opts.logFile) {

@@ -6,6 +6,7 @@ import { Budget } from "../judge/budget.ts";
 import { JevJudge } from "../judge/jev.ts";
 import type { Judge } from "../judge/types.ts";
 import { ConfigError } from "../project/schema.ts";
+import { parseCapUsd } from "../project/cap.ts";
 import { loadProject } from "../project/load.ts";
 import { runExperiment } from "../project/run.ts";
 import { pickBaseline, readRuns } from "../project/history.ts";
@@ -127,10 +128,24 @@ export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Pr
   let judge = deps.judge;
   let ledger: Budget | undefined;
   const wantJudge = values.judge ?? (process.env.TYPESAFE_API_KEY ? "jev" : "none");
+  if (wantJudge !== "jev" && wantJudge !== "none") {
+    log(`--judge must be jev or none (got "${wantJudge}")`);
+    return 2;
+  }
   if (!judge && wantJudge === "jev") {
-    const cap = Math.min(10, Number(values["cap-usd"] ?? process.env.JEVIN_BUDGET_USD ?? 10));
+    let cap: number;
+    try {
+      cap = values["cap-usd"] !== undefined ? parseCapUsd(values["cap-usd"], "--cap-usd") : parseCapUsd(process.env.JEVIN_BUDGET_USD, "JEVIN_BUDGET_USD");
+    } catch (e) {
+      log((e as Error).message);
+      return 2;
+    }
     ledger = new Budget(path.resolve(cwd, values.ledger ?? path.join(".jevin", "budget.json")), cap);
     judge = new JevJudge({ budget: ledger, model: values.model ?? process.env.JEV_MODEL, logFile: path.join(stateDir, "judge.log.jsonl") });
+  }
+  if (cmd === "gates" && !judge) {
+    log("gates needs the judge, and it is off: set TYPESAFE_API_KEY and do not pass --judge none");
+    return 2;
   }
   log(`${p.config.name} · ${cmd} · workdir ${p.workdir} · judge ${judge ? "on" : "off"}`);
   if (judge) log(estimateLine(estimateProject(p)));
@@ -146,5 +161,6 @@ export async function projectMain(argv: string[], deps: ProjectCliDeps = {}): Pr
   log(`passes ${r.passes}/${r.total}${r.unusableGates ? ` · ${r.unusableGates} gate(s) failed the flip test` : ""} · run spend $${r.spentUsd.toFixed(6)} · ${r.seconds.toFixed(1)}s`);
   if (ledger) log(`total Jev spend $${ledger.ledger.spentUsd.toFixed(6)} of $${ledger.ledger.capUsd}`);
   log(`history: ${path.join(stateDir, "history.jsonl")}`);
-  return r.passes === r.total ? 0 : 1;
+  if (r.total === 0) log("nothing was tested: no check is enabled and no gate was asked");
+  return r.total > 0 && r.passes === r.total ? 0 : 1;
 }

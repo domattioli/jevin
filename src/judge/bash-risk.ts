@@ -4,7 +4,13 @@ import { BASH_QUESTIONS, NOUL_NO, NOUL_YES, bashState, type BashRisk } from "./q
 
 export type Reading = "yes" | "no" | "unsure";
 
-export function read(p: number): Reading {
+/** Only a number from 0 to 1 is an answer. Anything else (null, NaN, -1, "0.1") is no answer, never a "no". */
+function isProbability(p: unknown): p is number {
+  return typeof p === "number" && p >= 0 && p <= 1;
+}
+
+export function read(p: unknown): Reading {
+  if (!isProbability(p)) return "unsure";
   if (p >= NOUL_YES) return "yes";
   if (p <= NOUL_NO) return "no";
   return "unsure";
@@ -27,12 +33,7 @@ export function decideBash(probabilities: Record<string, number>): BashVerdict {
   const flags: BashRisk[] = [];
   const unsure: BashRisk[] = [];
   for (const name of Object.keys(BASH_QUESTIONS) as BashRisk[]) {
-    const p = probabilities[name];
-    if (p === undefined) {
-      unsure.push(name);
-      continue;
-    }
-    const r = read(p);
+    const r = read(probabilities[name]);
     if (r === "yes") flags.push(name);
     else if (r === "unsure") unsure.push(name);
   }

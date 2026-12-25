@@ -1,6 +1,8 @@
 // Any OpenAI-compatible chat endpoint: OpenAI, OpenRouter, Ollama, vLLM, LM Studio.
 // Env: OPENAI_BASE_URL (default https://api.openai.com/v1), OPENAI_API_KEY (optional for local servers).
+import { randomUUID } from "node:crypto";
 import type { Message, ModelRequest, ModelResponse, Part, Provider, StopReason } from "../core/types.ts";
+import { scrub } from "../services/http.ts";
 
 interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -15,6 +17,7 @@ export function toChatMessages(system: string, messages: Message[]): ChatMessage
     const text = m.content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("\n");
     if (m.role === "assistant") {
       const calls = m.content.filter((p) => p.type === "tool_call");
+      if (!text && !calls.length) continue; // the API rejects an assistant message with neither
       out.push({
         role: "assistant",
         content: text || null,
@@ -28,6 +31,23 @@ export function toChatMessages(system: string, messages: Message[]): ChatMessage
     }
   }
   return out;
+}
+
+/** Tool arguments as an object. Text that is not a JSON object is kept under a key no tool accepts, so the call fails its input check. */
+function parseArguments(text: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(text || "{}") ?? {};
+    if (typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // not JSON
+  }
+  return { __unparsed: text };
+}
+
+/** Most servers send a string. Some send a list of chunks, of which only the text ones have a `text`. */
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  return Array.isArray(content) ? content.map((c) => (typeof c?.text === "string" ? c.text : "")).join("") : "";
 }
 
 export class OpenAICompatProvider implements Provider {
@@ -48,29 +68,42 @@ export class OpenAICompatProvider implements Provider {
       messages: toChatMessages(req.system, req.messages),
       tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
     };
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
-      body: JSON.stringify(body),
-      signal: req.signal,
-    });
-    if (!res.ok) throw new Error(`${this.baseUrl} returned ${res.status}: ${(await res.text()).slice(0, 500)}`);
-    const data = (await res.json()) as {
-      choices: { message: ChatMessage; finish_reason: string }[];
+    // Servers can echo the key. Scrub before the cut, or a key across the cut leaves its first part.
+    const clean = (t: string) => scrub(t, this.apiKey ?? "").slice(0, 500);
+    let res: Response;
+    let reply: string;
+    try {
+      res = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
+        body: JSON.stringify(body),
+        signal: req.signal,
+      });
+      reply = await res.text();
+    } catch (e) {
+      throw new Error(clean((e as Error).message));
+    }
+    if (!res.ok) throw new Error(`${this.baseUrl} returned ${res.status}: ${clean(reply)}`);
+    let data: {
+      choices?: { message: ChatMessage; finish_reason: string }[];
       usage?: { prompt_tokens: number; completion_tokens: number };
     };
-    const choice = data.choices[0];
-    if (!choice) throw new Error("no choices in response");
+    try {
+      data = JSON.parse(reply);
+    } catch {
+      throw new Error(`${this.baseUrl}: response was not JSON`);
+    }
+    const choice = data?.choices?.[0];
+    if (!choice) throw new Error(`no choices in response: ${clean(reply)}`);
     const parts: Part[] = [];
-    if (choice.message.content) parts.push({ type: "text", text: choice.message.content });
+    const text = textOf(choice.message.content);
+    if (text) parts.push({ type: "text", text });
+    const ids = new Set<string>();
     for (const c of choice.message.tool_calls ?? []) {
-      let input: Record<string, unknown> = {};
-      try {
-        input = JSON.parse(c.function.arguments || "{}");
-      } catch {
-        input = { __unparsed: c.function.arguments };
-      }
-      parts.push({ type: "tool_call", id: c.id, name: c.function.name, input });
+      // Some servers send no id, or the same one twice. Each result must name its own call.
+      const id = c.id && !ids.has(c.id) ? c.id : `call_${randomUUID()}`;
+      ids.add(id);
+      parts.push({ type: "tool_call", id, name: c.function.name, input: parseArguments(c.function.arguments) });
     }
     const map: Record<string, StopReason> = { stop: "end", tool_calls: "tool_use", length: "max_tokens", content_filter: "refusal" };
     return {
